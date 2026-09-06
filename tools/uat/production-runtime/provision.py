@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common
 import ledger
 import model_config
+import observability_config
 import networks
 import teardown
 
@@ -928,6 +929,7 @@ def provision(
     model_env_file: Path | None = None,
 ) -> Path:
     model = model_config.load_model_configuration(model_env_file)
+    observability = observability_config.load(model_env_file)
     docker = _tool("docker")
     openssl = _tool("openssl")
     keytool = _tool("keytool")
@@ -1106,14 +1108,17 @@ def provision(
             "PRODUCTION_RUNTIME_PYTHON_SERVICE_SECRET": _secret(),
             "PRODUCTION_RUNTIME_OCR_SERVICE_SECRET": _secret(),
             "PRODUCTION_RUNTIME_LOCAL_MODEL_KEY": _secret(),
-            "PRODUCTION_RUNTIME_LOCAL_OBSERVABILITY_KEY": _secret(),
         }
         if model.mode != "DISABLED":
             credentials["PRODUCTION_RUNTIME_LOCAL_MODEL_KEY"] = model.api_key
         _write_public_bytes(
             public_dir / "model-gateway.conf", model.proxy_configuration.encode("ascii")
         )
+        _write_public_bytes(
+            public_dir / "langfuse-gateway.conf", observability.proxy_configuration.encode("ascii")
+        )
         environment = {
+            **observability.environment,
             "PRODUCTION_RUNTIME_RUN_ID": selected_run_id,
             "PRODUCTION_RUNTIME_MODEL_MODE": model.mode,
             "PRODUCTION_RUNTIME_MODEL": model_config.MODEL,

@@ -24,6 +24,11 @@ python tools/uat/production-runtime/start.py
 锁定，入口不升级 Docker/Temporal/数据库，不启动或替换共享核心项目。模型密钥不提交；
 需要其他密钥文件时显式传 `--model-env-file <path>`。
 
+同一私有 `.env` 还控制 `LANGFUSE_ENABLED` 与 Langfuse 项目 Key。启用前先按
+[Langfuse 部署](langfuse.md)启动已授权的本机遥测服务。新 run 自动生成独立的 OTLP-only
+3001 proxy 配置并冻结凭据，不改变模型 4000 路由或开放 Python 内部网络。
+原 run 的追踪模式、Key 或配置发生变化时拒绝复用，必须走正式备份/重建流程，不能就地注入。
+
 入口要求干净的当前提交，依次执行精确镜像构建、私有配置生成、网络分配、正式预检、
 Compose 启动与完整基础设施就绪验证。默认地址为 `http://127.0.0.1:25180/disputes`，
 不覆盖旧的 5173/8080 本机环境。`10.247.240.0/24` 分配为 14 个独立 /28 网络；创建前

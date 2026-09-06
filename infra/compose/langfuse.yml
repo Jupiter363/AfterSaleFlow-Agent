@@ -1,0 +1,175 @@
+# Langfuse-only deployment. No domain/Graph/Temporal stores are dependencies.
+# Pinned v3.176.0 supports our Python SDK 4.11.0; do not substitute a v2 image.
+name: ${COMPOSE_PROJECT_NAME:-order-fulfillment-dispute-system}
+
+x-environment: &environment
+  DATABASE_URL: postgresql://${LANGFUSE_DB_USER:-langfuse_app}:${LANGFUSE_DB_PASSWORD:?}@langfuse-postgresql:5432/${LANGFUSE_DB_NAME:-langfuse}
+  NEXTAUTH_URL: ${LANGFUSE_NEXTAUTH_URL:-http://localhost:13000}
+  SALT: ${LANGFUSE_SALT:?}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+  CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: langfuse-redis
+  REDIS_PORT: 6379
+  REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:?}
+  REDIS_TLS_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:?}
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:?}
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+
+x-dependencies: &dependencies
+  langfuse-postgresql:
+    condition: service_healthy
+  langfuse-clickhouse:
+    condition: service_healthy
+  langfuse-redis:
+    condition: service_healthy
+  langfuse-minio-init:
+    condition: service_completed_successfully
+
+services:
+  langfuse:
+    # langfuse/langfuse:3.176.0
+    image: docker.io/langfuse/langfuse@sha256:88ca1ec907c8411f76c4602d2aac753045c18b5ae455cddfe08f609e07852976
+    restart: unless-stopped
+    networks: [dispute-network, langfuse-storage]
+    depends_on: *dependencies
+    environment:
+      <<: *environment
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?}
+      LANGFUSE_INIT_ORG_ID: aftersale-flow
+      LANGFUSE_INIT_ORG_NAME: AfterSaleFlow
+      LANGFUSE_INIT_PROJECT_ID: dispute-agent
+      LANGFUSE_INIT_PROJECT_NAME: Dispute Agent
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@aflow.local}
+      LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:-AfterSaleFlow Admin}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?}
+      AUTH_DISABLE_SIGNUP: "true"
+    ports:
+      - "127.0.0.1:${LANGFUSE_PORT:-13000}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://' + process.env.HOSTNAME + ':3000/api/public/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  langfuse-worker:
+    # langfuse/langfuse-worker:3.176.0
+    image: docker.io/langfuse/langfuse-worker@sha256:56c99a7a1ce53e947280e207ac4a1540298098f440c5480389de34adac1c4fd3
+    restart: unless-stopped
+    networks: [langfuse-storage]
+    depends_on: *dependencies
+    environment: *environment
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://' + process.env.HOSTNAME + ':3030/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  langfuse-postgresql:
+    # Same PostgreSQL 16 image as the existing estate, but a NEW dedicated volume.
+    image: public.ecr.aws/docker/library/postgres@sha256:e013e867e712fec275706a6c51c966f0bb0c93cfa8f51000f85a15f9865a28cb
+    restart: unless-stopped
+    networks: [langfuse-storage]
+    environment:
+      POSTGRES_DB: ${LANGFUSE_DB_NAME:-langfuse}
+      POSTGRES_USER: ${LANGFUSE_DB_USER:-langfuse_app}
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:?}
+    volumes: [langfuse_postgresql_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  langfuse-clickhouse:
+    # clickhouse/clickhouse-server:25.8 (25.8.33.6)
+    image: clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+    restart: unless-stopped
+    networks: [langfuse-storage]
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes: [langfuse_clickhouse_data:/var/lib/clickhouse]
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  langfuse-redis:
+    image: public.ecr.aws/docker/library/redis@sha256:dfa18828cbc07b3ae6a95ec7343f6c214fdee2d836197b4be8e9904420762cd8
+    restart: unless-stopped
+    networks: [langfuse-storage]
+    environment:
+      REDIS_PASSWORD: ${LANGFUSE_REDIS_PASSWORD:?}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+    volumes: [langfuse_redis_data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  langfuse-minio:
+    image: quay.io/minio/minio@sha256:c7175077d39a8cc10c9fd611cdcc68b6a5b365793e9ac6f4198ffff1ef0fe555
+    restart: unless-stopped
+    networks: [langfuse-storage]
+    environment:
+      MINIO_ROOT_USER: langfuse
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:?}
+    command: server /data
+    volumes: [langfuse_minio_data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  langfuse-minio-init:
+    image: quay.io/minio/mc@sha256:f0322a2de84d95ead5ed1b1b09ab8dca9936bc3163d3b0852779731021156ab3
+    restart: "no"
+    networks: [langfuse-storage]
+    depends_on:
+      langfuse-minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:?}
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['mc alias set lf http://langfuse-minio:9000 langfuse "$$MINIO_ROOT_PASSWORD" >/dev/null; mc mb --ignore-existing lf/langfuse']
+
+networks:
+  dispute-network:
+    driver: bridge
+  langfuse-storage:
+    internal: true
+
+volumes:
+  langfuse_postgresql_data:
+  langfuse_clickhouse_data:
+  langfuse_redis_data:
+  langfuse_minio_data:

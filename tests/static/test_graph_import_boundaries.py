@@ -311,14 +311,14 @@ def test_production_runtime_non_model_http_is_confined_to_fixed_java_exchange_en
 
 
 def test_compose_does_not_share_bootstrap_or_graph_credentials_with_services() -> None:
-    compose = COMPOSE.read_text(encoding="utf-8")
+    compose = COMPOSE.read_text(encoding="utf-8") + (ROOT / "infra/compose/langfuse.yml").read_text(encoding="utf-8")
 
     for required in (
         "POSTGRES_USER: ${JAVA_DB_USER:-dispute_app}",
         "POSTGRES_PASSWORD: ${JAVA_DB_PASSWORD}",
         "POSTGRES_USER: ${TEMPORAL_DB_USER:-temporal_app}",
         "POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD}",
-        "${LANGFUSE_DB_USER:-langfuse_app}:${LANGFUSE_DB_PASSWORD}",
+        "${LANGFUSE_DB_USER:-langfuse_app}:${LANGFUSE_DB_PASSWORD:?}@langfuse-postgresql",
         "${LITELLM_DB_USER:-litellm_app}:${LITELLM_DB_PASSWORD}",
         "GRAPH_GATEWAY_MODE: ${GRAPH_GATEWAY_MODE:-DISABLED}",
         "${GRAPH_RUNTIME_USER:-graph_runtime}:${GRAPH_RUNTIME_PASSWORD}",

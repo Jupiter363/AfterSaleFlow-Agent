@@ -241,33 +241,25 @@ services:
       start_period: 30s
 
   langfuse:
-    <<: *common
-    image: ${LANGFUSE_IMAGE:-ghcr.io/langfuse/langfuse:2.95.11}
-    depends_on:
-      postgresql:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://${LANGFUSE_DB_USER:-langfuse_app}:${LANGFUSE_DB_PASSWORD}@postgresql:5432/${LANGFUSE_DB_NAME:-langfuse}
-      NEXTAUTH_URL: ${LANGFUSE_NEXTAUTH_URL:-http://localhost:13000}
-      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET}
-      SALT: ${LANGFUSE_SALT}
-      LANGFUSE_INIT_ORG_ID: aftersale-flow
-      LANGFUSE_INIT_ORG_NAME: AfterSaleFlow
-      LANGFUSE_INIT_PROJECT_ID: dispute-agent
-      LANGFUSE_INIT_PROJECT_NAME: Dispute Agent
-      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY}
-      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY}
-      TELEMETRY_ENABLED: "false"
-    ports:
-      - "127.0.0.1:${LANGFUSE_PORT:-13000}:3000"
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - node -e "fetch('http://' + process.env.HOSTNAME + ':3000/api/public/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-      interval: 15s
-      timeout: 10s
-      retries: 20
-      start_period: 30s
+    extends: {file: ./infra/compose/langfuse.yml, service: langfuse}
+
+  langfuse-worker:
+    extends: {file: ./infra/compose/langfuse.yml, service: langfuse-worker}
+
+  langfuse-postgresql:
+    extends: {file: ./infra/compose/langfuse.yml, service: langfuse-postgresql}
+
+  langfuse-clickhouse:
+    extends: {file: ./infra/compose/langfuse.yml, service: langfuse-clickhouse}
+
+  langfuse-redis:
+    extends: {file: ./infra/compose/langfuse.yml, service: langfuse-redis}
+
+  langfuse-minio:
+    extends: {file: ./infra/compose/langfuse.yml, service: langfuse-minio}
+
+  langfuse-minio-init:
+    extends: {file: ./infra/compose/langfuse.yml, service: langfuse-minio-init}
 
   litellm-proxy:
     <<: *common
@@ -557,6 +549,8 @@ services:
 networks:
   dispute-network:
     driver: bridge
+  langfuse-storage:
+    internal: true
 
 volumes:
   postgresql_data:
@@ -564,3 +558,7 @@ volumes:
   minio_data:
   ocr_parser_data:
   ocr_paddle_models:
+  langfuse_postgresql_data:
+  langfuse_clickhouse_data:
+  langfuse_redis_data:
+  langfuse_minio_data:

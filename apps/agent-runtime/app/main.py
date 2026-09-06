@@ -40,6 +40,8 @@ Java API Service → Python Agent Service (本文件) → LangGraph Workflows �
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 from hmac import compare_digest
 import re
 from typing import Any
@@ -234,22 +236,24 @@ def create_app(
         bindings=resolved_graph_bindings,
     )
 
+    # One lifecycle-owned exporter for the HTTP workflows, not one per node.
+    resolved_tracer = _build_tracer(resolved)
     # 构建各工作流实例：如果未传入则自动构建默认实现
-    resolved_intake_workflow = intake_workflow or _build_intake_workflow(resolved)
+    resolved_intake_workflow = intake_workflow or _build_intake_workflow(resolved, resolved_tracer)
     resolved_intake_turn_workflow = intake_turn_workflow or _build_intake_turn_workflow(
-        resolved
+        resolved, resolved_tracer
     )
     resolved_evidence_turn_workflow = evidence_turn_workflow or _build_evidence_turn_workflow(
-        resolved
+        resolved, resolved_tracer
     )
     resolved_evaluation_workflow = evaluation_workflow or _build_evaluation_workflow(
-        resolved
+        resolved, resolved_tracer
     )
     resolved_simulated_import_workflow = (
-        simulated_import_workflow or _build_simulated_import_workflow(resolved)
+        simulated_import_workflow or _build_simulated_import_workflow(resolved, resolved_tracer)
     )
     resolved_hearing_flow_workflows = (
-        hearing_flow_workflows or _build_hearing_flow_workflows(resolved)
+        hearing_flow_workflows or _build_hearing_flow_workflows(resolved, resolved_tracer)
     )
 
     # 构建 LLM 健康检查客户端
@@ -262,11 +266,20 @@ def create_app(
         resolved_evaluation_workflow,
     )
 
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        try:
+            async with resolved_graph_runtime.lifespan(application):
+                yield
+        finally:
+            # Drain Graph work first; exporting must not block the event loop.
+            await asyncio.to_thread(resolved_tracer.shutdown)
+
     # 创建 FastAPI 应用实例
     app = FastAPI(
         title="Python Agent Service",
         version="1.0.0",
-        lifespan=resolved_graph_runtime.lifespan,
+        lifespan=lifespan,
     )
     app.state.graph_runtime = resolved_graph_runtime
     app.include_router(
@@ -1072,10 +1085,10 @@ def create_app(
 # 具体功能：`_build_intake_workflow` 构建争议受理工作流；关键协作调用：`IntakeWorkflow`、`PromptRepository`。
 # 上下游：上游为 本文件的 `create_app`；下游为 本文件的 `_build_llm_client`、`_build_tracer`。
 # 系统意义：定义可恢复、可追踪的阶段顺序，使案件重试仍沿相同业务路径推进。
-def _build_intake_workflow(settings: Settings) -> IntakeWorkflow:
+def _build_intake_workflow(settings: Settings, tracer=None) -> IntakeWorkflow:
     """构建争议受理工作流。"""
     llm = _build_llm_client(settings)
-    tracer = _build_tracer(settings)
+    tracer = tracer if tracer is not None else _build_tracer(settings)
     return IntakeWorkflow(
         llm,
         PromptRepository(),
@@ -1088,13 +1101,14 @@ def _build_intake_workflow(settings: Settings) -> IntakeWorkflow:
 # 具体功能：`_build_intake_turn_workflow` 构建受理轮转工作流（基于 HarnessModelRunner）；关键协作调用：`IntakeTurnWorkflow`、`HarnessModelRunner`、`PromptRepository`。
 # 上下游：上游为 本文件的 `create_app`；下游为 本文件的 `_build_llm_client`。
 # 系统意义：定义可恢复、可追踪的阶段顺序，使案件重试仍沿相同业务路径推进。
-def _build_intake_turn_workflow(settings: Settings) -> IntakeTurnWorkflow:
+def _build_intake_turn_workflow(settings: Settings, tracer=None) -> IntakeTurnWorkflow:
     """构建受理轮转工作流（基于 HarnessModelRunner）。"""
     llm = _build_llm_client(settings)
     return IntakeTurnWorkflow(
         model_runner=HarnessModelRunner(
             llm=llm,
             prompts=PromptRepository(),
+            tracer=tracer if tracer is not None else _build_tracer(settings),
         )
     )
 
@@ -1103,13 +1117,14 @@ def _build_intake_turn_workflow(settings: Settings) -> IntakeTurnWorkflow:
 # 具体功能：`_build_evidence_turn_workflow` 构建证据轮转工作流（含外部资产加载器）；关键协作调用：`EvidenceTurnWorkflow`、`HarnessModelRunner`、`EvidenceAssetLoader`。
 # 上下游：上游为 本文件的 `create_app`；下游为 本文件的 `_build_llm_client`。
 # 系统意义：定义可恢复、可追踪的阶段顺序，使案件重试仍沿相同业务路径推进。
-def _build_evidence_turn_workflow(settings: Settings) -> EvidenceTurnWorkflowV2:
+def _build_evidence_turn_workflow(settings: Settings, tracer=None) -> EvidenceTurnWorkflowV2:
     """构建证据轮转工作流（含外部资产加载器）。"""
     llm = _build_llm_client(settings)
     return EvidenceTurnWorkflowV2(
         model_runner=HarnessModelRunner(
             llm=llm,
             prompts=PromptRepository(),
+            tracer=tracer if tracer is not None else _build_tracer(settings),
         ),
         asset_loader=EvidenceAssetLoader(
             java_api_service_url=settings.java_evidence_content_service_url,
@@ -1122,13 +1137,13 @@ def _build_evidence_turn_workflow(settings: Settings) -> EvidenceTurnWorkflowV2:
 # 具体功能：`_build_evaluation_workflow` 构建评估工作流；关键协作调用：`EvaluationWorkflow`、`PromptRepository`。
 # 上下游：上游为 Java 内部鉴权 HTTP 请求、关联 ID；下游为 本文件的 `_build_llm_client`、`_build_tracer`。
 # 系统意义：定义可恢复、可追踪的阶段顺序，使案件重试仍沿相同业务路径推进。
-def _build_evaluation_workflow(settings: Settings) -> EvaluationWorkflow:
+def _build_evaluation_workflow(settings: Settings, tracer=None) -> EvaluationWorkflow:
     """构建评估工作流。"""
     llm = _build_llm_client(settings)
     return EvaluationWorkflow(
         llm,
         PromptRepository(),
-        _build_tracer(settings),
+        tracer if tracer is not None else _build_tracer(settings),
         settings.evaluation_prompt_version,
     )
 
@@ -1139,6 +1154,7 @@ def _build_evaluation_workflow(settings: Settings) -> EvaluationWorkflow:
 # 系统意义：定义可恢复、可追踪的阶段顺序，使案件重试仍沿相同业务路径推进。
 def _build_simulated_import_workflow(
     settings: Settings,
+    tracer=None,
 ) -> SimulatedExternalImportWorkflow:
     """构建模拟外部导入工作流（测试用）。"""
     llm = _build_llm_client(settings)
@@ -1146,6 +1162,7 @@ def _build_simulated_import_workflow(
         model_runner=HarnessModelRunner(
             llm=llm,
             prompts=PromptRepository(),
+            tracer=tracer if tracer is not None else _build_tracer(settings),
         )
     )
 
@@ -1154,12 +1171,13 @@ def _build_simulated_import_workflow(
 # 具体功能：`_build_hearing_flow_workflows` 构建 hearing_flow.v2 的七个独立模型操作；关键协作调用：`HearingFlowWorkflows`、`HarnessModelRunner`、`PromptRepository`。
 # 上下游：上游为 Java 内部鉴权 HTTP 请求、关联 ID；下游为 本文件的 `_build_llm_client`。
 # 系统意义：定义可恢复、可追踪的阶段顺序，使案件重试仍沿相同业务路径推进。
-def _build_hearing_flow_workflows(settings: Settings) -> HearingFlowWorkflows:
+def _build_hearing_flow_workflows(settings: Settings, tracer=None) -> HearingFlowWorkflows:
     """Build the seven independent ``hearing_flow.v2`` model operations."""
     llm = _build_llm_client(settings)
     model_runner = HarnessModelRunner(
         llm=llm,
         prompts=PromptRepository(),
+        tracer=tracer if tracer is not None else _build_tracer(settings),
     )
     return HearingFlowWorkflows(model_runner)
 

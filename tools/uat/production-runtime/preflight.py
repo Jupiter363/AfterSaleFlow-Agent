@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 import ledger  # noqa: E402
 import model_config  # noqa: E402
+import observability_config  # noqa: E402
 
 
 FORBIDDEN_BASELINE_PORTS = {5173, 8080, 18000, 18010, 18080}
@@ -297,15 +298,28 @@ def validate_rendered_config(
         "read_only": True,
     }
     model_mounts = model.get("volumes", [])
+    expected_observability_mount = {
+        "type": "bind",
+        "source": str(Path(env["PRODUCTION_RUNTIME_PUBLIC_DIR"]) / "langfuse-gateway.conf"),
+        "target": "/etc/nginx/conf.d/langfuse.conf",
+        "read_only": True,
+    }
+    mounts_by_target = {mount.get("target"): mount for mount in model_mounts}
+    mounts_match = len(model_mounts) == 2 and all(
+        expected["target"] in mounts_by_target and all(
+            (Path(mounts_by_target[expected["target"]].get(key, "")).resolve() == Path(value).resolve())
+            if key == "source" else mounts_by_target[expected["target"]].get(key) == value
+            for key, value in expected.items()
+        ) for expected in (expected_model_mount, expected_observability_mount)
+    )
     if (
         _networks(model) != {"python-egress", "model-egress"}
         or model.get("environment")
-        or len(model_mounts) != 1
-        or any(
-            (Path(model_mounts[0].get(key, "")).resolve() != Path(value).resolve())
-            if key == "source" else model_mounts[0].get(key) != value
-            for key, value in expected_model_mount.items()
-        )
+        or not mounts_match
+        or python_environment.get("LANGFUSE_HOST") != observability_config.EXPORTER_URL
+        or python_environment.get("LANGFUSE_ENABLED") != env.get("PRODUCTION_RUNTIME_LANGFUSE_ENABLED")
+        or python_environment.get("LANGFUSE_PUBLIC_KEY") != env.get("PRODUCTION_RUNTIME_LANGFUSE_PUBLIC_KEY")
+        or python_environment.get("LANGFUSE_SECRET_KEY") != env.get("PRODUCTION_RUNTIME_LOCAL_OBSERVABILITY_KEY")
         or {name for name, service in services.items() if "model-egress" in _networks(service)}
         != {"model-gateway"}
         or python_environment.get("LITELLM_BASE_URL") != "http://model-gateway:4000"
@@ -410,6 +424,7 @@ def run_preflight(env_file: Path) -> dict[str, Any]:
     run_context = common.load_json(Path(env["PRODUCTION_RUNTIME_RUN_CONTEXT_PATH"]))
     context = common.validate_run_context_bindings(run_context, env, lock)
     model_config.validate_provisioned_model(env, run_context)
+    observability_config.validate_provisioned(env)
     if context["run_context_hash"] != env["PRODUCTION_RUNTIME_RUN_CONTEXT_HASH"]:
         raise common.ProductionError("run context hash does not match the env file")
     projection = run_context["runtime_projection"]

@@ -116,6 +116,7 @@ from app.model_runtime.transports import (
     StructuredClientTransport,
 )
 from app.streaming import IncrementalVisibleJsonProjector
+from app.tracing import NoOpAgentTracer
 from tests.agents.intake_v3_fixture import intake_initiator_v3_payload
 
 
@@ -125,6 +126,7 @@ BASE_SETTINGS = {
     "litellm_master_key": "test-litellm-master-key",
     "langfuse_public_key": "test-public-key",
     "langfuse_secret_key": "test-secret-key",
+    "langfuse_enabled": False,
     "java_service_secret": "test-java-service-secret",
     "python_agent_service_secret": "test-python-service-secret",
 }
@@ -1322,6 +1324,14 @@ async def test_production_runtime_default_intake_uses_configured_structured_clie
 ) -> None:
     captured: dict[str, Any] = {}
 
+    class LifecycleTracer(NoOpAgentTracer):
+        def shutdown(self) -> None:
+            assert captured["client_closed"] and captured["exchange_closed"]
+            captured["tracer_closed"] = True
+
+    tracer = LifecycleTracer()
+    monkeypatch.setattr(production_bindings, "build_agent_tracer", lambda settings: tracer)
+
     class FakeLiteLlmProxyClient:
         def __init__(
             self,
@@ -1425,6 +1435,8 @@ async def test_production_runtime_default_intake_uses_configured_structured_clie
         settings.java_service_secret,
     )
     assert captured["kernel"] is kernel
+    assert captured["evidence_workflow"]._model_runner._tracer is tracer
+    assert captured["hearing_workflow"]._model_runner._tracer is tracer
     assert isinstance(captured["intake_transport"], StructuredClientTransport)
     assert captured["intake_provider"] == "litellm"
     assert captured["intake_model"] == "qwen3.7-plus-target"
@@ -1439,6 +1451,7 @@ async def test_production_runtime_default_intake_uses_configured_structured_clie
     await runtime.resource_closer()
     assert captured["client_closed"] is True
     assert captured["exchange_closed"] is True
+    assert captured["tracer_closed"] is True
 
 
 def test_production_runtime_evidence_pixels_use_dedicated_java_content_origin() -> None:

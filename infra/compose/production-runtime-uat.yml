@@ -335,6 +335,10 @@ services:
         source: ${PRODUCTION_RUNTIME_PUBLIC_DIR:?}/model-gateway.conf
         target: /etc/nginx/conf.d/default.conf
         read_only: true
+      - type: bind
+        source: ${PRODUCTION_RUNTIME_PUBLIC_DIR:?}/langfuse-gateway.conf
+        target: /etc/nginx/conf.d/langfuse.conf
+        read_only: true
     networks: [python-egress, model-egress]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/healthz | grep -qx ok"]
@@ -357,9 +361,9 @@ services:
       LITELLM_MASTER_KEY: ${PRODUCTION_RUNTIME_LOCAL_MODEL_KEY:?}
       LLM_ENABLE_THINKING: "false"
       LLM_STRICT_JSON_SCHEMA_ENABLED: "true"
-      LANGFUSE_ENABLED: "false"
-      LANGFUSE_HOST: http://observability-contract-blocker:3000
-      LANGFUSE_PUBLIC_KEY: production-runtime-disabled
+      LANGFUSE_ENABLED: ${PRODUCTION_RUNTIME_LANGFUSE_ENABLED:?}
+      LANGFUSE_HOST: http://model-gateway:3001
+      LANGFUSE_PUBLIC_KEY: ${PRODUCTION_RUNTIME_LANGFUSE_PUBLIC_KEY:?}
       LANGFUSE_SECRET_KEY: ${PRODUCTION_RUNTIME_LOCAL_OBSERVABILITY_KEY:?}
       JAVA_API_SERVICE_URL: http://graph-exchange-proxy:8080
       JAVA_SERVICE_SECRET: ${PRODUCTION_RUNTIME_JAVA_SERVICE_SECRET:?}

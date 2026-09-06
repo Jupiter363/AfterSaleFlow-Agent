@@ -19,7 +19,7 @@ def read(path: Path) -> str:
 # 上下游：上游为 仓库源码、固定夹具、服务契约；下游为 本文件的 `read`。
 # 系统意义：固定“跨服务契约测试 > test_phase15_deployment_contract”的可观察契约，防止后续重构改变业务结果。
 def test_compose_contains_the_complete_pinned_service_topology() -> None:
-    compose = read(ROOT / "docker-compose.yml")
+    compose = read(ROOT / "docker-compose.yml") + read(ROOT / "infra/compose/langfuse.yml")
     for service in (
         "frontend:",
         "java-api-service:",
@@ -36,7 +36,7 @@ def test_compose_contains_the_complete_pinned_service_topology() -> None:
         assert service in compose
     assert ":latest" not in compose
     assert "TEMPORAL_IMAGE:-temporalio/auto-setup:1.25.2" in compose
-    assert "LANGFUSE_IMAGE:-ghcr.io/langfuse/langfuse:2.95.11" in compose
+    assert "docker.io/langfuse/langfuse@sha256:88ca1ec907c8411f76c4602d2aac753045c18b5ae455cddfe08f609e07852976" in compose
     assert (
         "LITELLM_IMAGE:-ghcr.io/berriai/litellm:main-v1.63.14-stable"
         in compose
@@ -48,7 +48,7 @@ def test_compose_contains_the_complete_pinned_service_topology() -> None:
 # 上下游：上游为 仓库源码、固定夹具、服务契约；下游为 本文件的 `read`。
 # 系统意义：固定“跨服务契约测试 > test_phase15_deployment_contract”的可观察契约，防止后续重构改变业务结果。
 def test_host_ports_are_local_only_and_every_runtime_is_health_checked() -> None:
-    compose = read(ROOT / "docker-compose.yml")
+    compose = read(ROOT / "docker-compose.yml") + read(ROOT / "infra/compose/langfuse.yml")
     assert compose.count('127.0.0.1:${') >= 12
     assert compose.count("healthcheck:") >= 14
     assert '127.0.0.1:${NGINX_PORT:-18080}:80' in compose

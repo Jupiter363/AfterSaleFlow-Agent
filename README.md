@@ -350,7 +350,7 @@ Browser -> Java Command -> Outbox/Temporal -> AgentRun
         -> Python LangGraph -> LCEL -> LiteLLM -> Model Provider
 ```
 
-- **Langfuse**：Prompt、模型、Token、Latency 和 Agent Trace
+- **Langfuse**：Prompt 版本、模型、Token、Latency 和脱敏 Agent Trace（不保存原文/图片/推理）
 - **Micrometer**：Java 指标与 Prometheus 兼容度量
 - **OpenTelemetry / OTLP**：跨 Java、Python、Temporal 与模型网关的 Trace
 - **LiteLLM**：唯一模型路由、认证和 Provider 适配层
@@ -362,12 +362,12 @@ Browser -> Java Command -> Outbox/Temporal -> AgentRun
 
 | 组件 | 当前用途 | 正确性定位 |
 | --- | --- | --- |
-| **PostgreSQL 16** | Java 领域账本、审计、Temporal、Langfuse、LiteLLM 与独立 Graph 数据库 | 业务事实、过程持久化和认知 checkpoint 的主要持久化介质；逻辑数据库/角色隔离 |
+| **PostgreSQL 16** | Java 领域账本、审计、Temporal、LiteLLM 与独立 Graph 数据库；Langfuse 使用专用实例 | 业务事实、过程持久化和认知 checkpoint 的主要持久化介质；逻辑数据库/角色隔离 |
 | **Redis 7.2** | 短期状态、缓存、实时唤醒、执行锁 | 加速组件，不保存核心裁决结果 |
 | **MinIO** | 原始/脱敏证据、OCR 临时文件、政策文件、审核导出、候选运行材料 | 证据二进制与不可变快照存储 |
 | **Temporal Server** | Workflow History、Signal、Timer、Activity retry | 持久过程与失败恢复 |
 | **LiteLLM Proxy** | 模型统一路由；默认模型别名由环境配置 | Provider 与业务运行时之间的唯一模型网关 |
-| **Langfuse** | Agent/LLM 追踪 | 可观测性，不是业务事实源 |
+| **Langfuse v3** | Agent/LLM 追踪；专用 PostgreSQL、ClickHouse、Redis、MinIO | 可观测性，不是业务事实源；[部署与验收](docs/deployment/langfuse.md) |
 | **Nginx** | Docker 全量环境统一入口 | 只公开前端、Java API 和受控管理路径，拒绝内部 Agent/OCR 路由 |
 
 ---

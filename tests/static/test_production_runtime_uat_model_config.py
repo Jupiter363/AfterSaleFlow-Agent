@@ -79,10 +79,14 @@ def test_model_egress_is_confined_to_one_proxy_and_keeps_python_private():
     assert set(proxy["networks"]) == {"python-egress", "model-egress"}
     assert not proxy.get("environment")
     assert not proxy.get("ports")
-    assert len(proxy["volumes"]) == 1
+    assert len(proxy["volumes"]) == 2
     assert proxy["volumes"][0] == {
         "type": "bind", "source": "${PRODUCTION_RUNTIME_PUBLIC_DIR:?}/model-gateway.conf",
         "target": "/etc/nginx/conf.d/default.conf", "read_only": True,
+    }
+    assert proxy["volumes"][1] == {
+        "type": "bind", "source": "${PRODUCTION_RUNTIME_PUBLIC_DIR:?}/langfuse-gateway.conf",
+        "target": "/etc/nginx/conf.d/langfuse.conf", "read_only": True,
     }
     assert {name for name, service in services.items() if "model-egress" in service.get("networks", [])} == {"model-gateway"}
     assert set(services["python-agent-service"]["networks"]) == {"python-egress"}

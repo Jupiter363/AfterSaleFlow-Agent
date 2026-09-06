@@ -369,7 +369,13 @@ def test_compose_declares_every_required_service_with_healthchecks() -> None:
     services = compose["services"]
 
     assert REQUIRED_SERVICES <= services.keys()
-    assert all("healthcheck" in services[name] for name in REQUIRED_SERVICES)
+    for name in REQUIRED_SERVICES:
+        service = services[name]
+        if "extends" in service:
+            extension = service["extends"]
+            assert extension == {"file": "./infra/compose/langfuse.yml", "service": name}
+            service = yaml.safe_load((ROOT / "infra/compose/langfuse.yml").read_text(encoding="utf-8"))["services"][name]
+        assert "healthcheck" in service
 
 
 # 所属模块：跨服务契约测试 > test_repository_contract；函数角色：回归测试用例。

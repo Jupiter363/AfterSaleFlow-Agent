@@ -122,6 +122,7 @@ def startup_harness(tmp_path, monkeypatch):
     monkeypatch.setattr(common, "run_command", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, candidate, ""))
     monkeypatch.setattr(startup.build_image_lock, "_repository_state", lambda _candidate: stages.append("clean"))
     monkeypatch.setattr(startup.model_config, "load_model_configuration", lambda path: SimpleNamespace(profile_id="exact-model"))
+    monkeypatch.setattr(startup.observability_config, "load", lambda path: SimpleNamespace(environment={"PRODUCTION_RUNTIME_LANGFUSE_ENABLED": "false"}))
     monkeypatch.setattr(startup.build_image_lock, "build_lock", lambda **kw:
                         (stages.append("build") or tmp_path / "lock.json", tmp_path / "attestation.json"))
 
@@ -135,7 +136,7 @@ def startup_harness(tmp_path, monkeypatch):
     monkeypatch.setattr(startup.up, "start_services", lambda env, timeout:
                         stages.append("ready") or {"status": "INFRASTRUCTURE_READY_ONLY"})
     monkeypatch.setattr(common, "validate_env_lock", lambda path:
-                        ({"PRODUCTION_RUNTIME_GRAPH_MODEL_PROFILE_ID": "exact-model"},
+                        ({"PRODUCTION_RUNTIME_GRAPH_MODEL_PROFILE_ID": "exact-model", "PRODUCTION_RUNTIME_LANGFUSE_ENABLED": "false"},
                          {"runtime_root": str(tmp_path), "candidate_sha": candidate}))
     return stages
 
@@ -174,3 +175,12 @@ def test_unified_start_does_not_report_success_after_startup_failure(tmp_path, m
         startup.start(tmp_path, ROOT / ".env")
     assert (tmp_path / "current-run.json").is_file()  # exact failed run retained for diagnosis/retry
     assert not (tmp_path / "p9-run" / "startup-receipt.json").exists()
+
+
+def test_unified_start_rejects_observability_drift_without_rebuilding_or_starting(tmp_path, monkeypatch):
+    stages = startup_harness(tmp_path, monkeypatch)
+    startup.start(tmp_path, ROOT / ".env")
+    monkeypatch.setattr(startup.observability_config, "load", lambda path: SimpleNamespace(environment={"PRODUCTION_RUNTIME_LANGFUSE_ENABLED": "true"}))
+    with pytest.raises(common.ProductionError, match="Langfuse configuration changed"):
+        startup.start(tmp_path, ROOT / ".env")
+    assert stages.count("build") == stages.count("ready") == 1

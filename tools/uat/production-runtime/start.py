@@ -13,6 +13,7 @@ import build_image_lock
 import common
 import local_config
 import model_config
+import observability_config
 import provision
 import up
 
@@ -26,6 +27,7 @@ def start(runtime_root: Path, model_env_file: Path) -> dict:
     candidate = common.run_command(["git", "rev-parse", "HEAD"]).stdout.strip()
     build_image_lock._repository_state(candidate)
     model_config.load_model_configuration(model_env_file)
+    observability = observability_config.load(model_env_file)
     common.run_command(["docker", "info", "--format", "{{.ServerVersion}}"])
     root = common.assert_external_runtime_path(runtime_root)
     root.mkdir(parents=True, exist_ok=True)
@@ -48,6 +50,8 @@ def start(runtime_root: Path, model_env_file: Path) -> dict:
         model = model_config.load_model_configuration(model_env_file)
         if env.get("PRODUCTION_RUNTIME_GRAPH_MODEL_PROFILE_ID") != model.profile_id:
             raise common.ProductionError("model configuration changed; an existing activation cannot be rewritten")
+        if any(env.get(key) != value for key, value in observability.environment.items()):
+            raise common.ProductionError("Langfuse configuration changed; an existing activation cannot be rewritten")
         announce("REUSE_EXACT_RUN")
     else:
         invocation = f"uat-{candidate[:8]}-{secrets.token_hex(6)}"

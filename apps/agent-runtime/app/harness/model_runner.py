@@ -33,6 +33,8 @@ from app.model_runtime.profiles import (
 )
 from app.model_runtime.runnable_factory import ModelNodeSpec, build_model_node
 from app.model_runtime.transports import StructuredClientTransport
+from app.model_runtime.tracing import GovernedLangfuseCallback
+from app.tracing import LangfuseAgentTracer, NoOpAgentTracer
 from app.streaming import (
     IncrementalVisibleJsonProjector,
     VisibleFieldSpec,
@@ -157,10 +159,12 @@ class HarnessModelRunner:
         llm: StructuredLlmClient,
         prompts: PromptRepository,
         context_window: ContextWindowManager | None = None,
+        tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
     ) -> None:
         self._llm = llm
         self._prompts = prompts
         self._context_window = context_window or ContextWindowManager()
+        self._tracer = tracer or NoOpAgentTracer()
 
     # 所属模块：Agent Harness > 模型执行中枢 > 非流式结构化调用。
     # 具体功能：`invoke_structured` 裁剪 ContextPack/sections、白名单化 Agent 身份、选择角色 Prompt、注入上下文审计元数据，生成 system/human messages 后仅调用一次 `llm.generate`。
@@ -650,10 +654,15 @@ class HarnessModelRunner:
             visible_fields=visible_fields,
             user_content_parts=tuple(dict(part) for part in user_content_parts),
         )
-        return build_model_node(
+        built = build_model_node(
             spec,
             transport=StructuredClientTransport(self._llm),
         )
+        built.model.callbacks = [GovernedLangfuseCallback(
+            self._tracer, node_name=node_name, model=profile.model,
+            prompt_version=policy.prompt_version, trusted_context=prepared.raw_trusted_context,
+        )]
+        return built
 
 
 def prepare_baseline_invocation(

@@ -174,12 +174,13 @@ Compose 默认使用官方镜像名。若网络环境无法访问某个 Registry
 
 ```bash
 TEMPORAL_IMAGE=your-registry/temporalio/auto-setup:1.25.2 \
-LANGFUSE_IMAGE=your-registry/langfuse/langfuse:2.95.11 \
 LITELLM_IMAGE=your-registry/berriai/litellm:main-v1.63.14-stable \
 ./tools/dev/dev-up.sh
 ```
 
 覆盖镜像必须与 `.env.example` 中固定版本对应。不得使用未固定的 `latest`。
+Langfuse web/worker 及其专用存储使用 `infra/compose/langfuse.yml` 的固定 digest，
+不再接受旧 `LANGFUSE_IMAGE` 的 v2 覆盖；升级、备份与独立启动见 [Langfuse](langfuse.md)。
 
 ## 运维命令
 

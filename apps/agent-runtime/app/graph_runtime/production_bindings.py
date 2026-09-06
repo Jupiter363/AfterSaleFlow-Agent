@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+import asyncio
 import hmac
 import re
 from typing import Any, cast
@@ -97,6 +98,7 @@ from app.security.invocation_envelope import (
 )
 from app.llm import LiteLlmProxyClient
 from app.model_runtime.transports import StructuredClientTransport
+from app.tracing import LangfuseAgentTracer, NoOpAgentTracer, build_agent_tracer
 
 
 _MAX_COGNITIVE_REVISION = (1 << 63) - 1
@@ -273,6 +275,7 @@ def build_graph_runtime_bindings(
     hearing_workflow: HearingFlowWorkflows | None = None
     parallel_intake_prompts: PromptRepository | None = None
     parallel_intake_model_runner: HarnessModelRunner | None = None
+    tracer: LangfuseAgentTracer | NoOpAgentTracer = NoOpAgentTracer()
     target_uses_default_providers = (
         settings.graph_gateway_mode == "PRODUCTION"
         and production_runtime_provider_factory is None
@@ -281,6 +284,7 @@ def build_graph_runtime_bindings(
         binding.graph_key == "intake.v2" for binding in bindings
     )
     if target_uses_default_providers or shadow_has_intake:
+        tracer = build_agent_tracer(settings)
         structured_client = LiteLlmProxyClient(
             settings.resolved_llm_base_url,
             settings.resolved_llm_model,
@@ -298,12 +302,14 @@ def build_graph_runtime_bindings(
             parallel_intake_model_runner = HarnessModelRunner(
                 llm=structured_client,
                 prompts=parallel_intake_prompts,
+                tracer=tracer,
             )
             evidence_workflow = _build_production_runtime_evidence_workflow(
                 settings=settings,
                 structured_client=structured_client,
+                tracer=tracer,
             )
-            hearing_workflow = _build_production_runtime_hearing_workflow(structured_client)
+            hearing_workflow = _build_production_runtime_hearing_workflow(structured_client, tracer=tracer)
 
     async def open_http_resources() -> None:
         if production_runtime_room_exchange is not None:
@@ -314,8 +320,7 @@ def build_graph_runtime_bindings(
             if structured_client is not None:
                 await structured_client.aopen()
         except BaseException:
-            if production_runtime_room_exchange is not None:
-                await production_runtime_room_exchange.aclose()
+            await close_http_resources()
             raise
 
     async def close_http_resources() -> None:
@@ -327,8 +332,11 @@ def build_graph_runtime_bindings(
                 if structured_client is not None:
                     await structured_client.aclose()
         finally:
-            if production_runtime_room_exchange is not None:
-                await production_runtime_room_exchange.aclose()
+            try:
+                if production_runtime_room_exchange is not None:
+                    await production_runtime_room_exchange.aclose()
+            finally:
+                await asyncio.to_thread(tracer.shutdown)
 
     def executor_registry_factory(
         kernel: GraphExecutorKernel,
@@ -628,6 +636,7 @@ def _build_production_runtime_evidence_workflow(
     *,
     settings: Settings,
     structured_client: LiteLlmProxyClient,
+    tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
 ) -> EvidenceTurnWorkflowV2:
     """Bind the formal Clerk to the lifecycle-owned shared model client."""
 
@@ -637,6 +646,7 @@ def _build_production_runtime_evidence_workflow(
         model_runner=HarnessModelRunner(
             llm=structured_client,
             prompts=PromptRepository(),
+            tracer=tracer,
         ),
         asset_loader=EvidenceAssetLoader(
             java_api_service_url=settings.java_evidence_content_service_url,
@@ -647,6 +657,8 @@ def _build_production_runtime_evidence_workflow(
 
 def _build_production_runtime_hearing_workflow(
     structured_client: LiteLlmProxyClient,
+    *,
+    tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
 ) -> HearingFlowWorkflows:
     """Bind all seven formal Hearing operations to the lifecycle-owned model client."""
 
@@ -656,6 +668,7 @@ def _build_production_runtime_hearing_workflow(
         HarnessModelRunner(
             llm=structured_client,
             prompts=PromptRepository(),
+            tracer=tracer,
         )
     )
 
