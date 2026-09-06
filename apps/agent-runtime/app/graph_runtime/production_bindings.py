@@ -362,6 +362,7 @@ def build_graph_runtime_bindings(
                     evidence_workflow=evidence_workflow,
                     hearing_workflow=hearing_workflow,
                     specialized_provider_factory=production_runtime_specialized_provider_factory,
+                    tracer=tracer,
                 )
             )
             return ExactShadowExecutorRegistry(
@@ -415,6 +416,7 @@ def build_graph_runtime_bindings(
                 intake_model=(
                     structured_client.governed_model if structured_client is not None else None
                 ),
+                tracer=tracer,
             )
             for binding in bindings
         ]
@@ -578,6 +580,7 @@ def _build_production_runtime_room_providers(
     specialized_provider_factory: (
         Callable[[GraphExecutorKernel], Iterable[ProductionRoomProvider]] | None
     ),
+    tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
 ) -> tuple[ProductionRoomProvider, ...]:
     if (
         intake_transport is None
@@ -627,6 +630,7 @@ def _build_production_runtime_room_providers(
             provider=intake_provider,
             model=intake_model,
             exchange=intake_exchange,
+            tracer=tracer,
         ),
         *specialized,
     )
@@ -681,6 +685,7 @@ def _executor_registration(
     intake_exchange: Any = None,
     intake_provider: str | None = None,
     intake_model: str | None = None,
+    tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
 ) -> ShadowExecutorRegistration:
     if configured.graph_key == "intake.v2":
         return _intake_executor_registration(
@@ -690,6 +695,7 @@ def _executor_registration(
             exchange=intake_exchange,
             provider=intake_provider,
             model=intake_model,
+            tracer=tracer,
         )
     if configured.graph_key == "evidence.v2":
         durable_bulkhead = getattr(kernel, "durable_bulkhead", None)
@@ -730,6 +736,7 @@ def _intake_executor_registration(
     exchange: Any,
     provider: str | None,
     model: str | None,
+    tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
 ) -> ShadowExecutorRegistration:
     require_exact_intake_binding(configured)
     if (
@@ -749,6 +756,7 @@ def _intake_executor_registration(
         model=model,
         input_loader=exchange,
         proposal_store=exchange,
+        tracer=tracer,
     )
     return ShadowExecutorRegistration(
         binding=binding,

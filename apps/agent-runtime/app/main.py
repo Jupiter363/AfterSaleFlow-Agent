@@ -264,6 +264,7 @@ def create_app(
         resolved,
         resolved_intake_workflow,
         resolved_evaluation_workflow,
+        tracer=resolved_tracer,
     )
 
     @asynccontextmanager
@@ -1190,6 +1191,8 @@ def _build_final_agent_services(
     settings: Settings,
     intake_workflow: IntakeWorkflow,
     evaluation_workflow: EvaluationWorkflow,
+    *,
+    tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
 ) -> FinalAgentServices:
     """构建通用代理服务集合；庭审 V2 由独立操作直接注册。"""
     llm = _build_llm_client(settings)
@@ -1201,7 +1204,7 @@ def _build_final_agent_services(
         deliberation=DeliberationPanel(
             build_default_critics(critic_evaluator)
         ),
-        review_copilot=ReviewCopilot(ModelReviewAnswerer(llm, prompts)),
+        review_copilot=ReviewCopilot(ModelReviewAnswerer(llm, prompts, tracer=tracer)),
         evaluation=EvaluationAgent(evaluation_workflow),
     )
 

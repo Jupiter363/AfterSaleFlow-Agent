@@ -45,6 +45,7 @@ from app.graph_runtime.intake_binding import (
     IntakeProposalStore,
     StoredIntakeProposal,
     build_governed_intake_runtime,
+    build_intake_baseline_agent_context,
     build_intake_command_patch,
     build_intake_execution_state,
     canonical_intake_proposal,
@@ -77,6 +78,8 @@ from app.model_runtime.callbacks import (
     governed_events_from_chunk,
 )
 from app.model_runtime.transports import ModelTransport
+from app.model_runtime.tracing import GovernedLangfuseCallback
+from app.tracing import LangfuseAgentTracer, NoOpAgentTracer
 from app.streaming import (
     IncrementalVisibleJsonProjector,
     TARGET_INTAKE_REPLY_FIRST_VISIBLE_FIELDS,
@@ -354,6 +357,7 @@ class CompiledIntakeGraphShadowExecutor:
         proposal_store: IntakeProposalStore,
         clock: Callable[[], datetime] | None = None,
         runtime_execution_projector: (Callable[[GatewayExecution], GatewayExecution] | None) = None,
+        tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
     ) -> None:
         if not provider or len(provider) > 64 or not model or len(model) > 128:
             raise ValueError("Intake provider binding is invalid")
@@ -369,6 +373,7 @@ class CompiledIntakeGraphShadowExecutor:
         self._proposal_store = proposal_store
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._runtime_execution_projector = runtime_execution_projector
+        self._tracer = tracer if tracer is not None else NoOpAgentTracer()
 
     async def stream(
         self,
@@ -423,6 +428,17 @@ class CompiledIntakeGraphShadowExecutor:
             raise GraphContractError("compiled Intake Graph lost the process fenced saver")
         graph_input = self._graph_input(runtime_execution)
         config = self._graph_config(runtime_execution)
+        if not isinstance(self._tracer, NoOpAgentTracer):
+            # Execution-local callbacks reach every routed LCEL model, including
+            # opening turns, without mutating sealed models or checkpoint state.
+            trace_context = build_intake_baseline_agent_context(runtime_execution)
+            config = {**config, "callbacks": [GovernedLangfuseCallback(
+                self._tracer,
+                node_name=BASELINE_INTAKE_NODE_NAME,
+                model=self._model,
+                prompt_version=trace_context.prompt_profile_id,
+                trusted_context=trace_context.model_dump(mode="python"),
+            )]}
         emitted_usage: list[Usage] = []
         pending_usage_update: GraphPublicUpdate | None = None
         streamed_room_utterance_parts: list[str] = []

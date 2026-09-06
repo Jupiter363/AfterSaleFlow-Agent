@@ -15,6 +15,7 @@ from app.graph_runtime.production_runtime_room_adapters import (
     ProductionOutcomeGraphProvider,
     ProductionIntakeProvider,
     ProductionObjectEvidenceAssetLoader,
+    build_production_runtime_intake_provider,
 )
 from test_support.production_runtime_fixture_transport import (
     PRODUCTION_RUNTIME_FIXTURE_MODEL,
@@ -25,6 +26,7 @@ from app.graphs.intake.contracts import IntakeCognitionDraft
 from app.llm import GovernedProviderRequest
 from app.model_runtime.transports import ModelTransportRequest
 from app.schemas import FrozenIntakeSubmissionAuthorityV1
+from app.tracing import NoOpAgentTracer
 
 
 class _ObjectStore:
@@ -80,6 +82,12 @@ def test_default_target_composite_requires_a_specialized_room_factory() -> None:
 
 
 def test_target_intake_uses_the_governed_executor_and_real_stored_object_uri() -> None:
+    tracer = NoOpAgentTracer()
+    provider = build_production_runtime_intake_provider(
+        saver=object(), transport=object(), provider="test", model="test-model",
+        exchange=_ObjectStore(b""), tracer=tracer,
+    )
+    assert provider._executor._tracer is tracer
     provider_source = inspect.getsource(ProductionIntakeProvider)
     executor_source = inspect.getsource(CompiledIntakeGraphShadowExecutor._target_proposal_source)
 

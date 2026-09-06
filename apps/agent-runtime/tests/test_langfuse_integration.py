@@ -98,6 +98,19 @@ def as_json(spans):
     return json.dumps([MessageToDict(span) for span in spans])
 
 
+def assert_redacted_generation(span, *, model, usage):
+    attributes = {item.key: item.value.string_value for item in span.attributes}
+    assert attributes["langfuse.observation.model.name"] == model
+    assert json.loads(attributes["langfuse.observation.usage_details"]) == usage
+    # A synchronous fake can finish within one Windows wall-clock tick.
+    assert 0 < span.start_time_unix_nano <= span.end_time_unix_nano
+    for side in ("input", "output"):
+        summary = json.loads(attributes[f"langfuse.observation.{side}"])
+        assert set(summary) == {"redacted", "sha256", "bytes"}
+        assert summary["redacted"] is True and summary["bytes"] > 0
+        assert len(summary["sha256"]) == 64
+
+
 @pytest.mark.parametrize("mode", ["sync", "async", "stream", "async_stream"])
 def test_governed_calls_export_once_and_never_disclose_payload(exported, mode):
     tracer, get_spans = exported
@@ -241,3 +254,119 @@ def test_http_lifespan_owns_one_tracer_and_drains_after_graph(monkeypatch, start
         with TestClient(application):
             assert events == ["trace_created"]
     assert events == ["trace_created", "graph_closed", "trace_shutdown"]
+
+
+class ReviewProvider:
+    governed_model = "test-review-model"
+
+    def __init__(self, error=None, invalid=False):
+        self.calls = 0
+        self.error = error
+        self.invalid = invalid
+
+    def generate(self, *, output_type, **kwargs):
+        from tests.agents.test_review_output import _answer
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        payload = {**_answer(), "answer": "PRIVATE_REVIEW_OUTPUT"}
+        if self.invalid:
+            payload["approval_performed"] = True
+            return SimpleNamespace(value=payload)
+        return StructuredGeneration(
+            value=output_type.model_validate(payload), model=self.governed_model,
+            latency_ms=12, token_usage={"input": 30, "output": 5, "total": 35},
+            provider_attempts_used=2, repairs_used=1,
+        )
+
+
+def test_review_sync_and_stream_http_share_owned_tracer_and_keep_read_only_authority(exported, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    from tests.agents.test_review_output import _request
+    from tests.test_api import settings
+
+    tracer, get_spans = exported
+    provider = ReviewProvider()
+    monkeypatch.setattr(main, "_build_tracer", lambda _: tracer)
+    monkeypatch.setattr(main, "_build_llm_client", lambda _: provider)
+    request = _request().model_copy(update={"question": "PRIVATE_REVIEW_INPUT", "frozen_packet": {
+        "tenant_id": "FORGED_TENANT", "actor_id": "FORGED_USER",
+        "traceparent": "00-" + "ee" * 16 + "-" + "aa" * 8 + "-01",
+        "image_url": "PRIVATE_IMAGE", "api_key": "PRIVATE_KEY",
+    }})
+    with TestClient(main.create_app(settings())) as client:
+        # Unauthorized calls produce neither model calls nor observations.
+        rejected = client.post("/internal/agents/review-copilot/query", json=request.model_dump(mode="json"),
+                               headers={"X-Service-Secret": "wrong-secret"})
+        assert rejected.status_code == 401 and provider.calls == 0
+        for suffix in ("", "/stream"):
+            response = client.post("/internal/agents/review-copilot/query" + suffix,
+                json=request.model_dump(mode="json"), headers={"X-Service-Secret": "test-agent-service-secret"})
+            assert response.status_code == 200
+            assert "PRIVATE_REVIEW_OUTPUT" in response.text
+            assert '"approval_performed":false' in response.text
+            assert '"execution_triggered":false' in response.text
+            assert '"is_final_decision":false' in response.text
+        spans = get_spans()
+        assert provider.calls == len(spans) == 2
+        for span in spans:
+            assert_redacted_generation(span, model=provider.governed_model,
+                                       usage={"input": 30, "output": 5, "total": 35})
+        assert len({span.trace_id for span in spans}) == 2  # Same question is still two actual calls.
+        assert all(span.trace_id.hex() != "ee" * 16 for span in spans)
+        wire = as_json(spans)
+        for forbidden in ("PRIVATE_", "FORGED_", request.case_id, request.review_id):
+            assert forbidden not in wire
+        assert "review_copilot" in wire and "test-review-model" in wire and "35" in wire
+        assert "transport_attempts" in wire and "repairs_used" in wire
+        assert "redacted" in wire and "sha256" in wire
+
+
+@pytest.mark.parametrize("failure", ["provider", "cancelled", "schema"])
+def test_review_failures_export_type_only_without_retry_or_authority_relaxation(exported, failure):
+    from pydantic import ValidationError
+    from app.agents.model_roles import ModelReviewAnswerer
+    from tests.agents.test_review_output import _request
+
+    tracer, get_spans = exported
+    error = (asyncio.CancelledError("PRIVATE_CANCELLATION") if failure == "cancelled"
+             else RuntimeError("PRIVATE_PROVIDER_FAILURE") if failure == "provider" else None)
+    provider = ReviewProvider(error, invalid=failure == "schema")
+    with pytest.raises(type(error) if error is not None else ValidationError) as caught:
+        ModelReviewAnswerer(provider, PromptRepository(), tracer=tracer)(_request())
+    if error is not None:
+        assert caught.value is error
+    spans = get_spans()
+    assert provider.calls == len(spans) == 1
+    wire = as_json(spans)
+    assert type(caught.value).__name__ in wire and "ERROR" in wire
+    assert "PRIVATE_" not in wire
+
+
+def test_review_export_update_and_end_failures_preserve_result_and_business_exception(exported, monkeypatch):
+    from app.agents.model_roles import ModelReviewAnswerer
+    from tests.agents.test_review_output import _request
+
+    tracer, _ = exported
+    calls = []
+
+    class BrokenObservation:
+        def update(self, **kwargs):
+            calls.append("update")
+            raise ConnectionError("PRIVATE_EXPORT_UPDATE")
+
+        def end(self):
+            calls.append("end")
+            raise ConnectionError("PRIVATE_EXPORT_END")
+
+    monkeypatch.setattr(tracer._client, "start_observation", lambda **_: BrokenObservation())
+    provider = ReviewProvider()
+    answerer = ModelReviewAnswerer(provider, PromptRepository(), tracer=tracer)
+    assert answerer(_request()).answer == "PRIVATE_REVIEW_OUTPUT"
+    error = RuntimeError("PRIVATE_BUSINESS_FAILURE")
+    provider.error = error
+    with pytest.raises(RuntimeError) as caught:
+        answerer(_request())
+    assert caught.value is error and provider.calls == 2
+    assert calls == ["update", "end", "update", "end"]

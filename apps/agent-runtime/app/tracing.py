@@ -156,7 +156,7 @@ class LangfuseAgentTracer:
             return _Observation(None)
 
     def start_generation(self, *, context: AgentTraceContext, node_name: str,
-                         model: str, payload: Any) -> _Observation:
+                         model: str | None, payload: Any) -> _Observation:
         return self._start(context, name=node_name, as_type="generation", payload=payload, model=model)
 
     @contextmanager

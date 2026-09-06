@@ -42,6 +42,7 @@ from app.graph_runtime.gateway import GatewayAdmission
 from app.graph_runtime.identity import RoomType, ThreadRecord
 from app.graph_runtime.intake_binding import INTAKE_OUTPUT_SCHEMA
 from app.graph_runtime.intake_executor import CompiledIntakeGraphShadowExecutor
+from app.tracing import LangfuseAgentTracer, NoOpAgentTracer
 from app.graph_runtime.persistence_models import GraphGatewayMode
 from app.graph_runtime.registry import RegistryRecord
 from app.graph_runtime.result import NeedsReviewDraft, ResultBindings
@@ -175,6 +176,7 @@ class ProductionIntakeProvider:
         provider: str,
         model: str,
         exchange: ProductionIntakeExchange,
+        tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
     ) -> None:
         if not callable(getattr(exchange, "load", None)) or not callable(
             getattr(exchange, "put", None)
@@ -188,6 +190,7 @@ class ProductionIntakeProvider:
             input_loader=exchange,
             proposal_store=exchange,
             runtime_execution_projector=_project_target_intake_execution,
+            tracer=tracer,
         )
 
     def stream(self, execution: GatewayExecution) -> AsyncIterator[AgentStreamEvent]:
@@ -202,6 +205,7 @@ def build_production_runtime_intake_provider(
     provider: str,
     model: str,
     exchange: ProductionIntakeExchange,
+    tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
 ) -> ProductionIntakeProvider:
     return ProductionIntakeProvider(
         saver=saver,
@@ -209,6 +213,7 @@ def build_production_runtime_intake_provider(
         provider=provider,
         model=model,
         exchange=exchange,
+        tracer=tracer,
     )
 
 

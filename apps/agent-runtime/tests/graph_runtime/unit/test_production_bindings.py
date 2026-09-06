@@ -19,7 +19,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel
 
-from app.agents.dispute_intake_officer.schemas import IntakeInitiatorRoomLlmOutputV3
+from app.agents.dispute_intake_officer.schemas import (
+    IntakeInitiatorRoomLlmOutputV3,
+    intake_fresh_form_output_type,
+)
 from app.agents.evidence_clerk.workflow import EVIDENCE_TURN_MODEL_NODE_NAME
 import app.graph_runtime.intake_executor as intake_executor
 import app.graph_runtime.production_bindings as production_bindings
@@ -118,6 +121,11 @@ from app.model_runtime.transports import (
 from app.streaming import IncrementalVisibleJsonProjector
 from app.tracing import NoOpAgentTracer
 from tests.agents.intake_v3_fixture import intake_initiator_v3_payload
+from tests.test_langfuse_integration import as_json, assert_redacted_generation
+from tests import test_langfuse_integration
+
+# Register the shared real-SDK fixture locally without importing its test cases.
+exported = test_langfuse_integration.exported
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -575,7 +583,7 @@ class _StrictBaselineIntakeTransport:
 
     def _assert_baseline_opening_request(self, request: ModelTransportRequest) -> None:
         assert request.node_name == BASELINE_INTAKE_NODE_NAME
-        assert request.output_type is IntakeInitiatorRoomLlmOutputV3
+        assert request.output_type is intake_fresh_form_output_type()
         assert any(
             field.field == "ordered_sections"
             and field.value_mode == "json_array_items"
@@ -1435,6 +1443,7 @@ async def test_production_runtime_default_intake_uses_configured_structured_clie
         settings.java_service_secret,
     )
     assert captured["kernel"] is kernel
+    assert captured["tracer"] is tracer
     assert captured["evidence_workflow"]._model_runner._tracer is tracer
     assert captured["hearing_workflow"]._model_runner._tracer is tracer
     assert isinstance(captured["intake_transport"], StructuredClientTransport)
@@ -2138,7 +2147,15 @@ async def test_authorized_intake_adapter_builds_the_real_governed_graph_proposal
 
 
 @pytest.mark.asyncio
-async def test_target_intake_executor_runs_real_fresh_opening_preview_to_terminal() -> None:
+@pytest.mark.parametrize("tracing_mode", ["disabled", "enabled", "exporter_failure"])
+async def test_target_intake_executor_runs_real_fresh_opening_preview_to_terminal(
+    exported, monkeypatch: pytest.MonkeyPatch, tracing_mode: str,
+) -> None:
+    tracer, get_spans = exported
+    if tracing_mode == "exporter_failure":
+        def unavailable(**kwargs):
+            raise ConnectionError("PRIVATE_EXPORT_FAILURE")
+        monkeypatch.setattr(tracer._client, "start_observation", unavailable)
     command, snapshot, payload = _intake_command()
     execution = _target_candidate_intake_execution(command)
     facts = snapshot["initial_case_facts"]
@@ -2244,6 +2261,7 @@ async def test_target_intake_executor_runs_real_fresh_opening_preview_to_termina
         intake_exchange=exchange,
         intake_provider="synthetic",
         intake_model="intake-model",
+        tracer=tracer if tracing_mode != "disabled" else NoOpAgentTracer(),
     )
     assert isinstance(registration.executor, CompiledIntakeGraphShadowExecutor)
 
@@ -2301,6 +2319,20 @@ async def test_target_intake_executor_runs_real_fresh_opening_preview_to_termina
     )))
     assert saver.preflights == 1
     assert saver.commits == 1
+    spans = get_spans()
+    if tracing_mode == "enabled":
+        assert len(spans) == 1
+        assert_redacted_generation(spans[0], model="intake-model",
+                                   usage={"input": 8, "output": 5, "total": 13})
+        assert spans[0].trace_id.hex() == command.traceparent.split("-")[1]
+        assert spans[0].parent_span_id.hex() == command.traceparent.split("-")[2]
+        wire = as_json(spans)
+        assert BASELINE_INTAKE_NODE_NAME in wire and "intake-model" in wire
+        assert "redacted" in wire and "sha256" in wire
+        for forbidden in (command.case_id, facts["form_description"], expected_output["room_utterance"]):
+            assert forbidden not in wire
+    else:
+        assert spans == []
 
 
 @pytest.mark.asyncio

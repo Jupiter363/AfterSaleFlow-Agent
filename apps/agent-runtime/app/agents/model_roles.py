@@ -4,9 +4,13 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
+from uuid import uuid4
+
 from app.llm import StructuredLlmClient
 from app.harness.prompt_composer import PromptRepository
 from app.agents.review_output import review_answer_type, review_citation_catalog
+from app.tracing import AgentTraceContext, LangfuseAgentTracer, NoOpAgentTracer
 from app.schemas import (
     CriticDraft,
     CriticType,
@@ -70,9 +74,12 @@ class ModelReviewAnswerer:
         self,
         llm: StructuredLlmClient,
         prompts: PromptRepository,
+        *,
+        tracer: LangfuseAgentTracer | NoOpAgentTracer | None = None,
     ) -> None:
         self._llm = llm
         self._prompts = prompts
+        self._tracer = tracer if tracer is not None else NoOpAgentTracer()
 
     # 所属模块：Agent 角色能力 > model_roles；函数角色：类/闭包内部方法。
     # 具体功能：`__call__` 围绕本阶段状态计算该函数独立负责的业务派生值；关键协作调用：`self._prompts.render`、`self._llm.generate`、`ReviewCopilotAnswer.model_validate`。
@@ -88,14 +95,43 @@ class ModelReviewAnswerer:
             {**request.model_dump(mode="json"), "citation_catalog": review_citation_catalog(request)},
             output_type.model_json_schema(),
         )
-        generation = self._llm.generate(
+        invocation_id = uuid4().hex
+        observation = self._tracer.start_generation(
+            context=AgentTraceContext(
+                trace_id=invocation_id, request_id=invocation_id,
+                case_id=request.case_id, workflow_id=request.review_id,
+                user_id=None, role=request.reviewer_role, room_type="REVIEW",
+                prompt_version="review_copilot:" + sha256(system_prompt.encode("utf-8")).hexdigest(),
+            ),
             node_name="review_copilot",
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            output_type=output_type,
+            model=getattr(self._llm, "governed_model", None),
+            payload={"system": system_prompt, "user": user_prompt},
         )
-        # Normalize back to the unchanged persisted/public contract. The request-
-        # scoped model is only a generation constraint, never a new protocol.
-        return ReviewCopilotAnswer.model_validate(
-            output_type.model_validate(generation.value).model_dump(mode="json")
-        )
+        # This legacy request has no trusted tenant/traceparent/user authority.
+        # Never promote values in frozen_packet into tracing identity.
+        try:
+            generation = self._llm.generate(
+                node_name="review_copilot",
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                output_type=output_type,
+            )
+            # Preserve the request-scoped validation and unchanged public contract.
+            answer = ReviewCopilotAnswer.model_validate(
+                output_type.model_validate(generation.value).model_dump(mode="json")
+            )
+            observation.complete(
+                answer.model_dump(mode="json"),
+                metadata={
+                    "latency_ms": getattr(generation, "latency_ms", None),
+                    "transport_attempts": getattr(generation, "provider_attempts_used", None),
+                    "repairs_used": getattr(generation, "repairs_used", None),
+                },
+                token_usage=getattr(generation, "token_usage", None),
+            )
+            return answer
+        except BaseException as error:
+            observation.fail(error)
+            raise
+        finally:
+            observation.end()
