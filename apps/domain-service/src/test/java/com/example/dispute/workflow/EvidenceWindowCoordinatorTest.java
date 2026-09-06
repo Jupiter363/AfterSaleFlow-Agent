@@ -68,7 +68,6 @@ class EvidenceWindowCoordinatorTest {
                         "localhost:7233", "default", "legacy-evidence-window"),
                 null,
                 null,
-                null,
                 null);
     }
 }

@@ -44,7 +44,6 @@ class AppPropertiesTest {
                             "app.minio.endpoint=http://minio:9000",
                             "app.minio.access-key=minio-user",
                             "app.minio.secret-key=minio-password",
-                            "app.elasticsearch.url=http://elasticsearch:9200",
                             "app.feature.agent-intake-enabled=true",
                             "app.feature.agent-hearing-enabled=true",
                             "app.feature.agent-evaluation-enabled=true",

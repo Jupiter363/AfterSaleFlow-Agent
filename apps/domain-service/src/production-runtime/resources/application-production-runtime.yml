@@ -13,8 +13,6 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
       timeout: 3s
-  elasticsearch:
-    uris: ${ELASTICSEARCH_URL:http://elasticsearch:9200}
 
 production:
   runtime:
@@ -83,8 +81,6 @@ app:
     secret-key: ${MINIO_ROOT_PASSWORD}
     evidence-original-bucket: ${MINIO_BUCKET_EVIDENCE_ORIGINAL:production-runtime-evidence-original}
     evidence-desensitized-bucket: ${MINIO_BUCKET_EVIDENCE_DESENSITIZED:production-runtime-evidence-desensitized}
-  elasticsearch:
-    url: ${ELASTICSEARCH_URL:http://elasticsearch:9200}
   logging:
     audit-enabled: ${ENABLE_AUDIT_LOG:true}
     sensitive-masking-enabled: ${ENABLE_SENSITIVE_LOG_MASKING:true}

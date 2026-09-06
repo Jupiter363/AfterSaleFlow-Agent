@@ -59,7 +59,7 @@ Temporal Worker：
 | `java-control-worker` | `local,control-worker` | Case/Room Workflow、Timer、领域与投影 Activity | `case-control`、`room-control`、`notification-and-tools` |
 | `java-agent-worker` | `local,agent-worker` | 隔离模型与 Agent 执行容量 | `agent-execution` |
 
-CONTROL Worker 的启动依赖只包含 PostgreSQL、Redis、MinIO、Elasticsearch 和 Temporal，
+CONTROL Worker 的启动依赖只包含 PostgreSQL、Redis、MinIO 和 Temporal，
 不依赖 Python Agent 或 OCR 健康状态；模型侧故障不得阻断 Timer、取消和案件控制任务。
 
 四条正式协议队列的名称固定，不得按环境、租户或版本动态拼接：
@@ -154,7 +154,6 @@ Control Worker 承载两个默认关闭的有界恢复任务：
 | Langfuse | `http://localhost:13000` |
 | LiteLLM | `http://localhost:14000` |
 | MinIO API / Console | `http://localhost:19000` / `http://localhost:19001` |
-| Elasticsearch | `http://localhost:19200` |
 
 浏览器前端只访问 Nginx 代理路径：
 
@@ -205,12 +204,12 @@ CONFIRM_RESET=YES ./tools/dev/dev-reset.sh
 
 ```bash
 ./tools/dev/init-db.sh
-./tools/dev/init-es.sh
 ./tools/dev/init-minio.sh
 ```
 
 ## 数据与安全
 
+- 当前部署已移除未形成检索功能的 Elasticsearch 旁路索引；旧容器、卷及历史 UAT 的处理边界见 [移除说明](elasticsearch-removal.md)。
 - `.env`、数据库数据卷、MinIO 文件和模型缓存不得提交到 Git。
 - PostgreSQL 是业务与审计事实源；Redis 不保存核心业务结果。
 - 原始证据与脱敏证据使用不同 MinIO Bucket。

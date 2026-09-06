@@ -84,7 +84,7 @@ test-reports/temporal-first/{release-id}/
 - [ ] `ARCH-004` **P0** Python 生产账户没有 Domain DB 写权限，也不能直接创建正式消息、证据或裁决。
 - [ ] `ARCH-005` **P0** LangGraph 只持有认知状态，不能推进 Java/Temporal 宏观流程。
 - [ ] `ARCH-006` **P0** 同一个外部等待条件不存在 Temporal Timer/Signal 与 LangGraph `interrupt` 双重所有权。
-- [ ] `ARCH-007` **P0** Redis、Elasticsearch、SSE 连接和进程内缓存均不是正式正确性的依赖。
+- [ ] `ARCH-007` **P0** Redis、SSE 连接和进程内缓存均不是正式正确性的依赖。
 - [ ] `ARCH-008` **P0** Agent 输出在 Java Finalizer 成功前始终是 Proposal，不能成为正式领域对象。
 - [ ] `ARCH-009` **P0** Tool Executor 只能执行已批准、哈希绑定、幂等的动作快照，Agent不能直接退款、补发或关单。
 - [ ] `ARCH-010` **P1** 静态依赖测试或 ArchUnit/脚本能够阻止 Workflow 代码依赖 Repository、HTTP、模型客户端、随机数或系统时钟。

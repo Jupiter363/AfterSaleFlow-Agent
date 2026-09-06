@@ -29,7 +29,6 @@ x-java-environment: &java-environment
   MINIO_ENDPOINT: http://minio:9000
   MINIO_ROOT_USER: ${PRODUCTION_RUNTIME_MINIO_ROOT_USER:?}
   MINIO_ROOT_PASSWORD: ${PRODUCTION_RUNTIME_MINIO_ROOT_PASSWORD:?}
-  ELASTICSEARCH_URL: http://elasticsearch:9200
   TEMPORAL_ADDRESS: temporal-server:7233
   TEMPORAL_NAMESPACE: ${PRODUCTION_RUNTIME_TEMPORAL_NAMESPACE:?}
   TEMPORAL_TASK_QUEUE: production-runtime-case-dispute
@@ -89,8 +88,6 @@ x-java-core-depends: &java-core-depends
   redis:
     condition: service_healthy
   minio-init:
-    condition: service_completed_successfully
-  elasticsearch-init:
     condition: service_completed_successfully
   temporal-namespace-init:
     condition: service_completed_successfully
@@ -228,42 +225,6 @@ services:
         read_only: true
     entrypoint: ["/bin/sh", "/opt/production-runtime/init.sh"]
     networks: [object-data]
-
-  elasticsearch:
-    image: ${PRODUCTION_RUNTIME_ELASTICSEARCH_IMAGE:?immutable image digest required}
-    labels: *runtime-labels
-    restart: unless-stopped
-    environment:
-      discovery.type: single-node
-      xpack.security.enabled: "false"
-      xpack.security.enrollment.enabled: "false"
-      ES_JAVA_OPTS: -Xms512m -Xmx512m
-    volumes:
-      - production_runtime_elasticsearch_data:/usr/share/elasticsearch/data
-    networks: [search-data]
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null"]
-      interval: 10s
-      timeout: 10s
-      retries: 30
-      start_period: 30s
-
-  elasticsearch-init:
-    image: ${PRODUCTION_RUNTIME_ELASTICSEARCH_IMAGE:?immutable image digest required}
-    labels: *runtime-labels
-    restart: "no"
-    depends_on:
-      elasticsearch:
-        condition: service_healthy
-    environment:
-      ELASTICSEARCH_URL: http://elasticsearch:9200
-    volumes:
-      - type: bind
-        source: ./infra/environments/production-runtime-uat/elasticsearch/init.sh
-        target: /opt/production-runtime/init.sh
-        read_only: true
-    entrypoint: ["/bin/sh", "/opt/production-runtime/init.sh"]
-    networks: [search-data]
 
   temporal-server:
     image: ${PRODUCTION_RUNTIME_TEMPORAL_IMAGE:?immutable image digest required}
@@ -512,7 +473,6 @@ services:
       MINIO_ROOT_PASSWORD: ${PRODUCTION_RUNTIME_MINIO_ROOT_PASSWORD:?}
       MINIO_BUCKET_EVIDENCE_ORIGINAL: production-runtime-evidence-original
       MINIO_BUCKET_EVIDENCE_DESENSITIZED: production-runtime-evidence-desensitized
-      ELASTICSEARCH_URL: http://elasticsearch:9200
       JAVA_API_SERVICE_URL: http://java-api-service:8080
       OCR_SERVICE_SECRET: ${PRODUCTION_RUNTIME_OCR_SERVICE_SECRET:?}
       OCR_TEMP_DIR: /var/lib/ocr-parser
@@ -523,9 +483,7 @@ services:
     depends_on:
       minio-init:
         condition: service_completed_successfully
-      elasticsearch-init:
-        condition: service_completed_successfully
-    networks: [object-data, search-data, ocr-plane]
+    networks: [object-data, ocr-plane]
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8010/health')\""]
       interval: 10s
@@ -584,7 +542,6 @@ services:
       - domain-data
       - cache-data
       - object-data
-      - search-data
       - temporal-runtime
       - ocr-plane
       - app-internal
@@ -669,7 +626,7 @@ services:
       <<: *java-core-depends
       graph-db:
         condition: service_healthy
-    networks: [domain-data, graph-data, cache-data, object-data, search-data, temporal-runtime]
+    networks: [domain-data, graph-data, cache-data, object-data, temporal-runtime]
     healthcheck:
       test:
         [
@@ -738,7 +695,6 @@ services:
       - domain-data
       - cache-data
       - object-data
-      - search-data
       - temporal-runtime
       - graph-mtls-client
     healthcheck:
@@ -836,10 +792,6 @@ networks:
     name: aflow_production_runtime_${PRODUCTION_RUNTIME_RUN_ID:?}_object_data
     internal: true
     labels: *resource-labels
-  search-data:
-    name: aflow_production_runtime_${PRODUCTION_RUNTIME_RUN_ID:?}_search_data
-    internal: true
-    labels: *resource-labels
   python-egress:
     name: aflow_production_runtime_${PRODUCTION_RUNTIME_RUN_ID:?}_python_egress
     internal: true
@@ -882,9 +834,6 @@ volumes:
     labels: *resource-labels
   production_runtime_minio_data:
     name: aflow_production_runtime_${PRODUCTION_RUNTIME_RUN_ID:?}_minio_data
-    labels: *resource-labels
-  production_runtime_elasticsearch_data:
-    name: aflow_production_runtime_${PRODUCTION_RUNTIME_RUN_ID:?}_elasticsearch_data
     labels: *resource-labels
   production_runtime_ocr_data:
     name: aflow_production_runtime_${PRODUCTION_RUNTIME_RUN_ID:?}_ocr_data

@@ -58,7 +58,6 @@ replace_if_placeholder "GRAPH_DB_RESTORE_VERIFICATION_HASH" "$(openssl rand -hex
 replace_if_placeholder "REDIS_PASSWORD" "$(generate_secret)"
 replace_if_placeholder "MINIO_ROOT_USER" "$(generate_user)"
 replace_if_placeholder "MINIO_ROOT_PASSWORD" "$(generate_secret)"
-replace_if_placeholder "ELASTICSEARCH_PASSWORD" "$(generate_secret)"
 replace_if_placeholder "LITELLM_MASTER_KEY" "sk-$(openssl rand -hex 24)"
 replace_if_placeholder "LITELLM_SALT_KEY" "$(generate_secret)"
 replace_if_placeholder "LANGFUSE_PUBLIC_KEY" "pk-lf-$(openssl rand -hex 16)"

@@ -76,7 +76,6 @@ class MinioEvidenceStorageIntegrationTest {
                                 SECRET_KEY,
                                 BUCKET,
                                 "evidence-desensitized"),
-                        new AppProperties.Elasticsearch("http://elasticsearch"),
                         new AppProperties.Feature(true, true, true, true, true, true, false),
                         new AppProperties.Logging(true, true));
         MinioEvidenceStorage storage = new MinioEvidenceStorage(client, properties);

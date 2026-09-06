@@ -7,7 +7,6 @@
 - Temporal persistence：Workflow History、Timer、Signal、Update 与 Activity 调度状态；不保存大型领域正文。
 - Redis：幂等执行锁、短期状态和缓存；不保存核心裁决结果。
 - MinIO：原始证据、脱敏证据、OCR 临时文件、政策文件和导出文件。
-- Elasticsearch：政策、证据和历史 Case 的可重建检索投影。
 
 Java 是 Domain DB 的唯一正式业务写入方。Python/LangGraph 只写 Graph DB，并通过版本化
 proposal/receipt 交由 Java Finalizer 验收；Temporal 负责编排顺序，不直接成为业务事实源。
@@ -35,5 +34,5 @@ Temporal core/visibility schema 不由应用 Flyway 或 Graph migration 管理�
 
 - 原始证据与脱敏证据必须使用不同 Bucket，并以 actor/case/room/source hash 授权读取。
 - 正式消息、证据、工件、审核决定和执行记录是 append-only 或受 revision/fence CAS 保护的事实。
-- 搜索索引和 Redis 数据必须能从 PostgreSQL/对象账本重建，不能反向覆盖正式状态。
+- Redis 缓存必须能从 PostgreSQL/对象账本重建，不能反向覆盖正式状态。
 - 删除历史 migration、Temporal replay fixture 或仍被持久数据引用的协议 schema 不属于仓库瘦身。

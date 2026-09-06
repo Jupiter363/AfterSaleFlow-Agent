@@ -51,9 +51,9 @@ def materialize(plan):
 def test_network_plan_is_exact_idempotent_and_keeps_all_isolation_boundaries():
     config, lock, settings = fixture()
     plans = networks.plan_networks(config, lock, [], ["0.0.0.0/0", "192.168.100.0/24"], settings)
-    assert len(plans) == 14
-    assert len({p["subnet"] for p in plans}) == 14
-    assert sum(p["internal"] for p in plans) == 12
+    assert len(plans) == 13
+    assert len({p["subnet"] for p in plans}) == 13
+    assert sum(p["internal"] for p in plans) == 11
     # Existing exact owned subnets and their host routes do not make a retry conflict.
     assert networks.plan_networks(config, lock, [materialize(p) for p in plans],
                                   [p["subnet"] for p in plans], settings) == plans
@@ -110,7 +110,7 @@ def test_allocator_creates_exact_networks_once_without_cleanup(tmp_path, monkeyp
     (tmp_path / "evidence").mkdir()
     networks.ensure_networks(tmp_path / "run.env", lock)
     networks.ensure_networks(tmp_path / "run.env", lock)
-    assert sum("create" in call for call in calls) == 14
+    assert sum("create" in call for call in calls) == 13
     assert not any("rm" in call or "prune" in call for call in calls)
 
 

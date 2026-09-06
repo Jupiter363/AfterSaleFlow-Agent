@@ -23,7 +23,6 @@ import com.example.dispute.domain.model.CaseStatus;
 import com.example.dispute.domain.model.RiskLevel;
 import com.example.dispute.evidence.application.BuildDossierResult;
 import com.example.dispute.evidence.application.EvidenceApplicationService;
-import com.example.dispute.evidence.application.EvidenceSearchIndexer;
 import com.example.dispute.evidence.application.EvidenceStorage;
 import com.example.dispute.evidence.application.EvidenceView;
 import com.example.dispute.evidence.application.OcrTaskClient;
@@ -58,7 +57,6 @@ class EvidenceApplicationServiceTest {
     @Mock private EvidenceDossierRepository dossierRepository;
     @Mock private EvidenceStorage storage;
     @Mock private OcrTaskClient ocrTaskClient;
-    @Mock private EvidenceSearchIndexer searchIndexer;
     @Mock private AuditRecorder auditRecorder;
 
     private EvidenceApplicationService service;
@@ -77,7 +75,6 @@ class EvidenceApplicationServiceTest {
                         dossierRepository,
                         storage,
                         ocrTaskClient,
-                        searchIndexer,
                         new ObjectMapper().findAndRegisterModules(),
                         auditRecorder);
     }
@@ -149,7 +146,6 @@ class EvidenceApplicationServiceTest {
                 .contains("\"attestation_scope\":[\"AUTHENTICITY\",\"CLAIMED_FACT_RELEVANCE\"]")
                 .contains("\"forgery_consequence_code\":\"REJECT_INITIATOR_CLAIMS_AND_REPUTATION_PENALTY\"");
         verify(storage).storeOriginal(any(), any(), any(), any(), any());
-        verify(searchIndexer).indexMetadata(any());
     }
 
     // 所属模块：【证据与版本化卷宗 / 自动化测试层】「EvidenceApplicationServiceTest.duplicateAuthorizationMergesWithExistingMetadata()」。

@@ -65,7 +65,6 @@ REQUIRED_DIRECTORIES = {
 REQUIRED_SERVICES = {
     "postgresql",
     "redis",
-    "elasticsearch",
     "minio",
     "minio-init",
     "temporal-server",
@@ -85,7 +84,6 @@ REQUIRED_SCRIPTS = {
     "tools/dev/dev-reset.sh",
     "tools/dev/init-db.sh",
     "tools/dev/init-minio.sh",
-    "tools/dev/init-es.sh",
     "tools/verify/smoke-test.sh",
     "tools/generate/generate-openapi.sh",
 }
@@ -118,7 +116,6 @@ REQUIRED_ENV_KEYS = {
     "MINIO_ENDPOINT",
     "MINIO_ROOT_USER",
     "MINIO_ROOT_PASSWORD",
-    "ELASTICSEARCH_URL",
     "TEMPORAL_ADDRESS",
     "TEMPORAL_TASK_QUEUE",
     "LANGFUSE_HOST",
@@ -147,7 +144,6 @@ GENERATED_SECRET_KEYS = {
     "REDIS_PASSWORD",
     "MINIO_ROOT_USER",
     "MINIO_ROOT_PASSWORD",
-    "ELASTICSEARCH_PASSWORD",
     "LANGFUSE_PUBLIC_KEY",
     "LANGFUSE_SECRET_KEY",
     "LANGFUSE_SALT",
@@ -414,7 +410,7 @@ def test_compose_has_persistent_volumes_and_expected_host_ports() -> None:
     services = compose["services"]
     volumes = compose["volumes"]
 
-    assert {"postgresql_data", "redis_data", "elasticsearch_data", "minio_data"} <= volumes.keys()
+    assert {"postgresql_data", "redis_data", "minio_data"} <= volumes.keys()
     assert (
         "127.0.0.1:${JAVA_API_PORT:-8080}:8080"
         in services["java-api-service"]["ports"]

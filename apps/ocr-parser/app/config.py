@@ -20,7 +20,6 @@ class Settings(BaseSettings):
     minio_root_password: str
     java_api_service_url: str = "http://java-api-service:8080"
     ocr_service_secret: str = Field(min_length=16)
-    elasticsearch_url: str = "http://elasticsearch:9200"
     ocr_temp_dir: str = "/var/lib/ocr-parser"
     log_level: str = "INFO"
     enable_sensitive_log_masking: bool = True

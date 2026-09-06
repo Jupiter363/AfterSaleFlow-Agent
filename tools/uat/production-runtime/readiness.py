@@ -20,7 +20,6 @@ REQUIRED_HEALTHY = (
     "temporal-db",
     "redis",
     "minio",
-    "elasticsearch",
     "temporal-server",
     "jwks-server",
     "model-gateway",
@@ -35,7 +34,6 @@ REQUIRED_HEALTHY = (
 )
 REQUIRED_COMPLETED = (
     "minio-init",
-    "elasticsearch-init",
     "temporal-namespace-init",
     "graph-migrate",
     "graph-restore-validation",
@@ -46,7 +44,6 @@ SERVICE_IMAGE_KEY = {
     "temporal-db": "postgres",
     "redis": "redis",
     "minio": "minio",
-    "elasticsearch": "elasticsearch",
     "temporal-server": "temporal",
     "jwks-server": "nginx",
     "model-gateway": "nginx",
@@ -59,7 +56,6 @@ SERVICE_IMAGE_KEY = {
     "frontend": "frontend",
     "gateway": "nginx",
     "minio-init": "minio_mc",
-    "elasticsearch-init": "elasticsearch",
     "temporal-namespace-init": "temporal",
     "graph-migrate": "python",
     "graph-restore-validation": "python",

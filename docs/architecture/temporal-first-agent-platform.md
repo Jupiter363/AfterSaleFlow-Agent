@@ -39,7 +39,6 @@ Temporal Event History   = process truth
 Java PostgreSQL          = domain fact and audit truth
 LangGraph PostgreSQL     = cognitive execution truth
 MinIO / S3               = evidence binary truth
-Elasticsearch            = disposable search projection
 Redis                    = disposable live-delivery and rate-limit state
 ```
 
@@ -213,7 +212,7 @@ flowchart TB
 | AgentRun logical status and attempts | Java AgentRun ledger | Temporal Activity result references |
 | Graph cognitive state and checkpoints | LangGraph PostgreSQL | Commit manifest hash in AgentRun |
 | Prompt/model intermediate Messages | Current Runnable invocation | Redacted trace metadata only |
-| Search and dashboard views | Elasticsearch / read replicas | Rebuildable from domain ledger |
+| Query and dashboard views | Java / PostgreSQL read models | Derived from domain ledger; not a separate decision authority |
 
 Temporal Search Attributes contain only non-sensitive operational dimensions such as
 tenant surrogate, case surrogate, workflow type, macro phase, room type, version, and

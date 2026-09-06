@@ -108,7 +108,6 @@ class CaseApplicationServiceTest {
                                 "secret",
                                 "evidence-original",
                                 "evidence-desensitized"),
-                        new AppProperties.Elasticsearch("http://elasticsearch"),
                         new AppProperties.Feature(true, true, true, true, true, true, false),
                         new AppProperties.Logging(true, true));
         clock = Clock.fixed(Instant.parse("2026-06-28T00:00:00Z"), ZoneOffset.UTC);

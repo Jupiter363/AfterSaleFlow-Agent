@@ -22,7 +22,6 @@ public record AppProperties(
         Integration ocr,
         Temporal temporal,
         Minio minio,
-        Elasticsearch elasticsearch,
         Feature feature,
         Logging logging) {
 
@@ -113,13 +112,6 @@ public record AppProperties(
             String secretKey,
             String evidenceOriginalBucket,
             String evidenceDesensitizedBucket) {}
-
-    // 所属模块：【身份鉴权与运行配置 / 核心业务层】类型「Elasticsearch」。
-    // 类型职责：定义Elasticsearch跨层传递时使用的不可变数据契约；本类型显式提供 框架生成的默认访问器。
-    // 协作关系：由同模块控制器、应用服务或框架生命周期创建和调用。
-    // 边界意义：调用方身份只能来自可信请求头映射，不能由业务请求体自行声明
-    // Java 语法：record 用于不可变数据载体，编译器会生成组件访问器和值语义方法。
-    public record Elasticsearch(String url) {}
 
     // 所属模块：【身份鉴权与运行配置 / 核心业务层】类型「Feature」。
     // 类型职责：定义Feature跨层传递时使用的不可变数据契约；本类型显式提供 框架生成的默认访问器。

@@ -82,12 +82,17 @@ The `images` object must contain the exact inventory accepted by `common.py`; th
 above illustrates the required record shape for every entry.
 
 Create the lock from a clean checkout of the exact candidate with `build_image_lock.py`. The
-`--base-images` file is a strict JSON object containing the eight non-application keys accepted by
-`common.py` (`postgres`, `redis`, `minio`, `minio_mc`, `elasticsearch`, `temporal`, `nginx`, and
+`--base-images` file is a strict JSON object containing the seven non-application keys accepted by
+`common.py` (`postgres`, `redis`, `minio`, `minio_mc`, `temporal`, `nginx`, and
 `curl`); every value must already be an immutable `repository@sha256:...` reference. The command
 builds and pushes the Java `production-runtime` artifact plus Python, OCR, and frontend images, pulls every image
 by digest, measures config and ordered layer identities, and writes a self-hashed lock together
 with its bound build attestation to a new directory outside the worktree.
+
+The current inventory excludes Elasticsearch, its init job, network, and volume. Locks from an
+older ES-containing candidate are not interchangeable with this inventory. Use the exact original
+candidate's tools for authorized forensic export/teardown of its run; never edit a signed lock to
+make it match. See [Elasticsearch removal](elasticsearch-removal.md) before transitioning an old run.
 
 ```text
 python tools/uat/production-runtime/build_image_lock.py \

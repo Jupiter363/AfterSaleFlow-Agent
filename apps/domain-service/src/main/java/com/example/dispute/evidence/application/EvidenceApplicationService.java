@@ -58,17 +58,16 @@ public class EvidenceApplicationService {
     private final EvidenceDossierRepository dossierRepository;
     private final EvidenceStorage storage;
     private final OcrTaskClient ocrTaskClient;
-    private final EvidenceSearchIndexer searchIndexer;
     private final ObjectMapper objectMapper;
     private final AuditRecorder auditRecorder;
     private final EvidenceParseOutboxService parseOutboxService;
     private final EvidenceParseDeliveryTrigger parseDeliveryTrigger;
 
-    // 所属模块：【证据与版本化卷宗 / 应用编排层】「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,EvidenceSearchIndexer,ObjectMapper,AuditRecorder)」。
-    // 具体功能：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,EvidenceSearchIndexer,ObjectMapper,AuditRecorder)」：通过构造器接收 「caseRepository」(FulfillmentCaseRepository)、「evidenceRepository」(EvidenceItemRepository)、「dossierRepository」(EvidenceDossierRepository)、「storage」(EvidenceStorage)、「ocrTaskClient」(OcrTaskClient)、「searchIndexer」(EvidenceSearchIndexer)、「objectMapper」(ObjectMapper)、「auditRecorder」(AuditRecorder) 并保存为「EvidenceApplicationService」的协作依赖；这里只完成依赖装配，不提前访问数据库或外部服务。
-    // 上游调用：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,EvidenceSearchIndexer,ObjectMapper,AuditRecorder)」的上游创建点包括 「EvidenceApplicationServiceTest.setUp」。
-    // 下游影响：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,EvidenceSearchIndexer,ObjectMapper,AuditRecorder)」只产生当前对象的返回值或字段变化，不访问额外基础设施。
-    // 系统意义：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,EvidenceSearchIndexer,ObjectMapper,AuditRecorder)」负责主链路中的“证据应用服务”；原件不可被摘要替代；迟到材料、脱敏内容和卷宗版本必须可追溯
+    // 所属模块：【证据与版本化卷宗 / 应用编排层】「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,ObjectMapper,AuditRecorder)」。
+    // 具体功能：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,ObjectMapper,AuditRecorder)」：通过构造器接收 「caseRepository」(FulfillmentCaseRepository)、「evidenceRepository」(EvidenceItemRepository)、「dossierRepository」(EvidenceDossierRepository)、「storage」(EvidenceStorage)、「ocrTaskClient」(OcrTaskClient)、「objectMapper」(ObjectMapper)、「auditRecorder」(AuditRecorder) 并保存为「EvidenceApplicationService」的协作依赖；这里只完成依赖装配，不提前访问数据库或外部服务。
+    // 上游调用：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,ObjectMapper,AuditRecorder)」的上游创建点包括 「EvidenceApplicationServiceTest.setUp」。
+    // 下游影响：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,ObjectMapper,AuditRecorder)」只产生当前对象的返回值或字段变化，不访问额外基础设施。
+    // 系统意义：「EvidenceApplicationService.EvidenceApplicationService(FulfillmentCaseRepository,EvidenceItemRepository,EvidenceDossierRepository,EvidenceStorage,OcrTaskClient,ObjectMapper,AuditRecorder)」负责主链路中的“证据应用服务”；原件不可被摘要替代；迟到材料、脱敏内容和卷宗版本必须可追溯
     // Java 语法：构造器名称与类名相同且没有返回类型；参数通常由 Spring 按类型注入。
     public EvidenceApplicationService(
             FulfillmentCaseRepository caseRepository,
@@ -76,7 +75,6 @@ public class EvidenceApplicationService {
             EvidenceDossierRepository dossierRepository,
             EvidenceStorage storage,
             OcrTaskClient ocrTaskClient,
-            EvidenceSearchIndexer searchIndexer,
             ObjectMapper objectMapper,
             AuditRecorder auditRecorder) {
         this(
@@ -85,7 +83,6 @@ public class EvidenceApplicationService {
                 dossierRepository,
                 storage,
                 ocrTaskClient,
-                searchIndexer,
                 objectMapper,
                 auditRecorder,
                 null,
@@ -99,7 +96,6 @@ public class EvidenceApplicationService {
             EvidenceDossierRepository dossierRepository,
             EvidenceStorage storage,
             OcrTaskClient ocrTaskClient,
-            EvidenceSearchIndexer searchIndexer,
             ObjectMapper objectMapper,
             AuditRecorder auditRecorder,
             EvidenceParseOutboxService parseOutboxService,
@@ -109,7 +105,6 @@ public class EvidenceApplicationService {
         this.dossierRepository = dossierRepository;
         this.storage = storage;
         this.ocrTaskClient = ocrTaskClient;
-        this.searchIndexer = searchIndexer;
         this.objectMapper = objectMapper;
         this.auditRecorder = auditRecorder;
         this.parseOutboxService = parseOutboxService;
@@ -279,7 +274,6 @@ public class EvidenceApplicationService {
                         "source_type", view.sourceType(),
                         "visibility", view.visibility(),
                         "model_processing_authorized", modelProcessingAuthorized));
-        triggerSearchIndex(view);
         requestDurableTextParse(saved, view);
         return view;
     }
@@ -488,26 +482,10 @@ public class EvidenceApplicationService {
                 readMatrix(dossier.getMatrixSummaryJson()));
     }
 
-    // 所属模块：【证据与版本化卷宗 / 应用编排层】「EvidenceApplicationService.triggerNonBlockingIntegrations(EvidenceView)」。
-    // 具体功能：「EvidenceApplicationService.triggerNonBlockingIntegrations(EvidenceView)」：触发非阻塞外部集成；实际协作者为 「searchIndexer.indexMetadata」、「ocrTaskClient.createParseTask」、「LOGGER.warn」、「view.id」，最终返回「void」。
-    // 上游调用：「EvidenceApplicationService.triggerNonBlockingIntegrations(EvidenceView)」的上游调用点包括 「EvidenceApplicationService.upload」。
-    // 下游影响：「EvidenceApplicationService.triggerNonBlockingIntegrations(EvidenceView)」向下依次触达 「searchIndexer.indexMetadata」、「ocrTaskClient.createParseTask」、「LOGGER.warn」、「view.id」。
-    // 系统意义：「EvidenceApplicationService.triggerNonBlockingIntegrations(EvidenceView)」负责主链路中的“非阻塞外部集成”；原件不可被摘要替代；迟到材料、脱敏内容和卷宗版本必须可追溯
-    private void triggerSearchIndex(EvidenceView view) {
-        try {
-            searchIndexer.indexMetadata(view);
-        } catch (RuntimeException failure) {
-            LOGGER.warn(
-                    "Evidence metadata indexing deferred: evidence_id={}, error_type={}",
-                    view.id(),
-                    failure.getClass().getSimpleName());
-        }
-    }
-
     /**
      * Supported text is never sent through the callback-based OCR path. The production constructor
      * requires both durable outbox collaborators; the null branch exists only for legacy direct
-     * unit fixtures that use the retained eight-argument constructor.
+     * unit fixtures that use the retained seven-argument constructor.
      */
     private void requestDurableTextParse(EvidenceItemEntity evidence, EvidenceView view) {
         if (!EvidenceContentAuthorityV1.isSupportedTextContentType(view.contentType())) {

@@ -20,7 +20,7 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.clients import CompositeResultSink, MinioObjectStorage
+from app.clients import JavaCallbackResultSink, MinioObjectStorage
 from app.models import ParseTaskCreate, ParseTaskView
 from app.parsers import DocumentParser, MarkItDownEngine, PaddleOcrEngine
 from app.service import ParseTaskService, SqliteTaskStore
@@ -47,9 +47,8 @@ def create_app(
                 settings.minio_root_password,
             ),
             parser=DocumentParser(PaddleOcrEngine(), MarkItDownEngine()),
-            sink=CompositeResultSink(
+            sink=JavaCallbackResultSink(
                 settings.java_api_service_url,
-                settings.elasticsearch_url,
                 settings.ocr_service_secret,
             ),
         )

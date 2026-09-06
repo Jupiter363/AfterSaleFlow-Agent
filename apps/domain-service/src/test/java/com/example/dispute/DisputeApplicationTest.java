@@ -33,7 +33,6 @@ import org.springframework.http.ResponseEntity;
             "spring.flyway.enabled=false",
             "spring.data.redis.repositories.enabled=false",
             "management.health.redis.enabled=false",
-            "management.health.elasticsearch.enabled=false"
         })
 @SuppressWarnings({"rawtypes", "unchecked"})
 class DisputeApplicationTest {

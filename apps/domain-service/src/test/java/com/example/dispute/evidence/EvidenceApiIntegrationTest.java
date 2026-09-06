@@ -17,7 +17,6 @@ import com.example.dispute.config.AuthenticatedActor;
 import com.example.dispute.config.HeaderAuthenticationFilter;
 import com.example.dispute.domain.model.CaseStatus;
 import com.example.dispute.domain.model.RiskLevel;
-import com.example.dispute.evidence.application.EvidenceSearchIndexer;
 import com.example.dispute.evidence.application.EvidenceStorage;
 import com.example.dispute.evidence.application.OcrTaskClient;
 import com.example.dispute.infrastructure.persistence.entity.EvidenceItemEntity;
@@ -59,7 +58,6 @@ import org.testcontainers.utility.DockerImageName;
         properties = {
             "spring.data.redis.repositories.enabled=false",
             "management.health.redis.enabled=false",
-            "management.health.elasticsearch.enabled=false",
             "app.ocr.service-secret=test-ocr-callback-secret",
             "app.security.service-secret=test-ocr-callback-secret"
         })
@@ -103,7 +101,6 @@ class EvidenceApiIntegrationTest {
     @Autowired private DemoCasePurgeService purgeService;
     @MockitoBean private EvidenceStorage storage;
     @MockitoBean private OcrTaskClient ocrTaskClient;
-    @MockitoBean private EvidenceSearchIndexer searchIndexer;
 
     // 所属模块：【证据与版本化卷宗 / 自动化测试层】「EvidenceApiIntegrationTest.seedCase()」。
     // 具体功能：「EvidenceApiIntegrationTest.seedCase()」：在每个测试场景运行前创建「caseRepository.existsById」、「caseRepository.saveAndFlush」、「FulfillmentCaseEntity.create」、「entity.completeIntake」，统一准备后续断言依赖的初始状态，避免各用例重复搭建且保持彼此隔离。

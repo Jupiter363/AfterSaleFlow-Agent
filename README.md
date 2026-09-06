@@ -223,7 +223,7 @@ sequenceDiagram
 | 认知执行状态 | **Python LangGraph + Graph PostgreSQL** | 负责 checkpoint、认知 revision、命令结果、上下文摘要与有界 fan-out；Intake V4 使用三个独立 Frame 并行执行 |
 | 模型对象流 | **LangChain Core / LCEL** | Prompt、Message、ChatModel、Parser、stream、callback 与 tracing，不拥有领域权限或阶段推进权 |
 | 证据二进制 | **MinIO** | 原始证据、脱敏证据、OCR 临时文件、政策文件和导出文件分桶管理 |
-| 搜索与实时加速 | **Elasticsearch / Redis** | 可重建搜索投影、缓存、短期状态、实时唤醒和执行锁；永远不是裁决正确性的事实源 |
+| 缓存与实时加速 | **Redis** | 缓存、短期状态、实时唤醒和执行锁；永远不是裁决正确性的事实源 |
 | 前端状态 | **Vue** | 交互与授权投影展示，不从模型文本或本地计时器推断正式阶段 |
 
 该拆分避免 Java、Temporal 和 LangGraph 同时计算“下一阶段”，也避免模型输出直接覆盖业务账本。
@@ -365,7 +365,6 @@ Browser -> Java Command -> Outbox/Temporal -> AgentRun
 | **PostgreSQL 16** | Java 领域账本、审计、Temporal、Langfuse、LiteLLM 与独立 Graph 数据库 | 业务事实、过程持久化和认知 checkpoint 的主要持久化介质；逻辑数据库/角色隔离 |
 | **Redis 7.2** | 短期状态、缓存、实时唤醒、执行锁 | 加速组件，不保存核心裁决结果 |
 | **MinIO** | 原始/脱敏证据、OCR 临时文件、政策文件、审核导出、候选运行材料 | 证据二进制与不可变快照存储 |
-| **Elasticsearch 8.13** | 政策、证据与历史 Case 检索投影 | 可从事实源重建，不作为正式裁决事实源 |
 | **Temporal Server** | Workflow History、Signal、Timer、Activity retry | 持久过程与失败恢复 |
 | **LiteLLM Proxy** | 模型统一路由；默认模型别名由环境配置 | Provider 与业务运行时之间的唯一模型网关 |
 | **Langfuse** | Agent/LLM 追踪 | 可观测性，不是业务事实源 |
@@ -381,7 +380,7 @@ Browser -> Java Command -> Outbox/Temporal -> AgentRun
 | Java 领域层 | Java 21、Spring Boot 3.5.15、Spring MVC、Spring Security、JPA、Flyway、Temporal Java SDK 1.35.0、Micrometer、OpenTelemetry |
 | Python Agent | Python 3.11、FastAPI、Pydantic、LangGraph 1.2.6、LangChain Core 1.4.9、PostgreSQL Checkpointer 3.1.0、Langfuse、OpenTelemetry |
 | OCR / Parser | FastAPI、PaddleOCR、PaddlePaddle、MarkItDown、MinIO SDK |
-| 数据与中间件 | PostgreSQL 16、Redis 7.2、Elasticsearch 8.13、MinIO、Temporal、LiteLLM、Langfuse、Nginx |
+| 数据与中间件 | PostgreSQL 16、Redis 7.2、MinIO、Temporal、LiteLLM、Langfuse、Nginx |
 | 工程化 | Docker Compose、Maven、pnpm、GitHub Actions、Testcontainers、ArchUnit、Pytest、Playwright |
 
 ---
@@ -516,7 +515,6 @@ CONFIRM_RESET=YES ./tools/dev/dev-reset.sh
 | Langfuse | `http://localhost:13000` | Agent Trace |
 | LiteLLM | `http://localhost:14000` | 模型网关管理入口 |
 | MinIO | `http://localhost:19000` / `19001` | API / Console |
-| Elasticsearch | `http://localhost:19200` | 检索与排障 |
 
 OpenAPI：
 
@@ -642,7 +640,7 @@ python -m pytest tests/integration/api tests/e2e tests/performance -q
 | [`docs/contracts/hearing-flow-v2.md`](docs/contracts/hearing-flow-v2.md) | 固定 15 阶段庭审与裁决工件合同 |
 | [`docs/acceptance/temporal-first-agent-platform-verification-checklist.md`](docs/acceptance/temporal-first-agent-platform-verification-checklist.md) | P0/P1/P2 发布门禁、容量、故障注入、安全与灾备证据 |
 | [`docs/api/README.md`](docs/api/README.md) | API、身份、幂等、SSE 和 OpenAPI 约定 |
-| [`docs/database/README.md`](docs/database/README.md) | PostgreSQL、Redis、MinIO 与 Elasticsearch 边界 |
+| [`docs/database/README.md`](docs/database/README.md) | PostgreSQL、Redis、MinIO 与 Temporal 持久化边界 |
 | [`docs/deployment/README.md`](docs/deployment/README.md) | Compose、本地联调、Worker 拓扑与运维命令 |
 | [`docs/release/README.md`](docs/release/README.md) | Code Review、发布和回滚门禁 |
 | [`docs/security/security-policy.md`](docs/security/security-policy.md) | 安全报告与核心安全边界 |

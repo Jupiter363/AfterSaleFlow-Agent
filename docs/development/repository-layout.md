@@ -36,7 +36,7 @@ Git/GitHub 配置及 Agent 协作约束。
 
 ## 基础设施边界
 
-- `infra/services` 保存 PostgreSQL、Temporal、Nginx、MinIO、Elasticsearch 和 LiteLLM
+- `infra/services` 保存 PostgreSQL、Temporal、Nginx、MinIO 和 LiteLLM
   的配置资产；Temporal Server 并未删除，其动态配置位于
   `infra/services/temporal/dynamicconfig/`。
 - `infra/compose` 保存隔离环境的 Compose 定义；根 `docker-compose.yml` 仍是本地/CI

@@ -16,8 +16,6 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
       timeout: 3s
-  elasticsearch:
-    uris: ${ELASTICSEARCH_URL:http://elasticsearch:9200}
 
 app:
   env: ${APP_ENV:local}
@@ -86,8 +84,6 @@ app:
     secret-key: ${MINIO_ROOT_PASSWORD}
     evidence-original-bucket: ${MINIO_BUCKET_EVIDENCE_ORIGINAL:evidence-original}
     evidence-desensitized-bucket: ${MINIO_BUCKET_EVIDENCE_DESENSITIZED:evidence-desensitized}
-  elasticsearch:
-    url: ${ELASTICSEARCH_URL:http://elasticsearch:9200}
   feature:
     agent-intake-enabled: ${FEATURE_AGENT_INTAKE_ENABLED:true}
     agent-hearing-enabled: ${FEATURE_AGENT_HEARING_ENABLED:true}

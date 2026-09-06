@@ -50,7 +50,6 @@ import org.testcontainers.utility.DockerImageName;
         properties = {
             "spring.data.redis.repositories.enabled=false",
             "management.health.redis.enabled=false",
-            "management.health.elasticsearch.enabled=false"
         })
 @Testcontainers
 @SuppressWarnings({"rawtypes", "unchecked"})

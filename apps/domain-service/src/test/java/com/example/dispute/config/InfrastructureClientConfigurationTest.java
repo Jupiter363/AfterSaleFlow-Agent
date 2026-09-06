@@ -202,7 +202,6 @@ class InfrastructureClientConfigurationTest {
                         "minio-password",
                         "evidence-original",
                         "evidence-desensitized"),
-                new AppProperties.Elasticsearch("http://localhost:19200"),
                 new AppProperties.Feature(true, true, true, true, true, true, true),
                 new AppProperties.Logging(true, true));
     }

@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import logging
 from urllib.parse import urlparse
 
 import httpx
 
 from app.models import ParseTaskCreate, ParsedDocument
-
-LOGGER = logging.getLogger(__name__)
 
 
 class MinioObjectStorage:
@@ -41,19 +38,17 @@ class MinioObjectStorage:
             response.release_conn()
 
 
-class CompositeResultSink:
+class JavaCallbackResultSink:
     # 所属模块：Python 支撑模块 > clients；函数角色：对象依赖初始化。
-    # 具体功能：`__init__` 注入并保存处理本阶段状态需要的客户端、配置或策略依赖；关键协作调用：`java_api_url.rstrip`、`elasticsearch_url.rstrip`。
-    # 上下游：上游为 相邻模块输入；下游为 协作调用 `java_api_url.rstrip`、`elasticsearch_url.rstrip`。
+    # 具体功能：`__init__` 注入并保存处理本阶段状态需要的客户端、配置或策略依赖；关键协作调用：`java_api_url.rstrip`。
+    # 上下游：上游为 相邻模块输入；下游为 协作调用 `java_api_url.rstrip`。
     # 系统意义：该函数在系统中的业务边界是：接口稳定、错误显式、不绕过权限审计。
     def __init__(
         self,
         java_api_url: str,
-        elasticsearch_url: str,
         service_secret: str,
     ) -> None:
         self._java_api_url = java_api_url.rstrip("/")
-        self._elasticsearch_url = elasticsearch_url.rstrip("/")
         self._headers = {
             "X-Service-Secret": service_secret,
             "X-Service-Identity": "ocr-parser-service",
@@ -78,25 +73,6 @@ class CompositeResultSink:
                 headers=self._headers,
                 json=payload,
             ).raise_for_status()
-            try:
-                client.put(
-                    f"{self._elasticsearch_url}/evidence_index/_doc/"
-                    f"{request.evidence_id}",
-                    json={
-                        "evidence_id": request.evidence_id,
-                        "case_id": request.case_id,
-                        "content_type": request.content_type,
-                        "parsed_text": document.text,
-                        "parse_status": "SUCCEEDED",
-                        "extraction": document.metadata,
-                    },
-                ).raise_for_status()
-            except httpx.HTTPError as exception:
-                LOGGER.warning(
-                    "Evidence parsed text indexing deferred: evidence_id=%s, error_type=%s",
-                    request.evidence_id,
-                    exception.__class__.__name__,
-                )
 
     # 所属模块：Python 支撑模块 > clients；函数角色：类/闭包内部方法。
     # 具体功能：`publish_failure` 围绕本阶段状态计算该函数独立负责的业务派生值；关键协作调用：`httpx.Client`、`raise_for_status`、`client.post`。
@@ -113,7 +89,7 @@ class CompositeResultSink:
 
     # 所属模块：Python 支撑模块 > clients；函数角色：类/闭包内部方法。
     # 具体功能：`_parse_result_url` 围绕阶段结果计算该函数独立负责的业务派生值。
-    # 上下游：上游为 本文件的 `CompositeResultSink.publish_success`、`CompositeResultSink.publish_failure`；下游为 结构化调用结果。
+    # 上下游：上游为 本文件的 `JavaCallbackResultSink.publish_success`、`JavaCallbackResultSink.publish_failure`；下游为 结构化调用结果。
     # 系统意义：该函数在系统中的业务边界是：接口稳定、错误显式、不绕过权限审计。
     def _parse_result_url(self, request: ParseTaskCreate) -> str:
         if request.callback_url:

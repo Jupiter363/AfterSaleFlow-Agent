@@ -29,7 +29,6 @@ def test_compose_contains_the_complete_pinned_service_topology() -> None:
         "langfuse:",
         "postgresql:",
         "redis:",
-        "elasticsearch:",
         "minio:",
         "ocr-parser-service:",
         "nginx:",
@@ -50,7 +49,7 @@ def test_compose_contains_the_complete_pinned_service_topology() -> None:
 # 系统意义：固定“跨服务契约测试 > test_phase15_deployment_contract”的可观察契约，防止后续重构改变业务结果。
 def test_host_ports_are_local_only_and_every_runtime_is_health_checked() -> None:
     compose = read(ROOT / "docker-compose.yml")
-    assert compose.count('127.0.0.1:${') >= 13
+    assert compose.count('127.0.0.1:${') >= 12
     assert compose.count("healthcheck:") >= 14
     assert '127.0.0.1:${NGINX_PORT:-18080}:80' in compose
 

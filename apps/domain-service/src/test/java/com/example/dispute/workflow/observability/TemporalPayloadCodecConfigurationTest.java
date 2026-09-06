@@ -83,7 +83,6 @@ class TemporalPayloadCodecConfigurationTest {
                         AppProperties.Temporal.Observability.defaults(),
                         protection),
                 new AppProperties.Minio("http://minio", "access", "secret", "a", "b"),
-                new AppProperties.Elasticsearch("http://elasticsearch"),
                 new AppProperties.Feature(true, true, true, true, true, true, true),
                 new AppProperties.Logging(true, true));
     }

@@ -50,7 +50,6 @@ import org.springframework.web.bind.annotation.RestController;
             "spring.flyway.enabled=false",
             "spring.data.redis.repositories.enabled=false",
             "management.health.redis.enabled=false",
-            "management.health.elasticsearch.enabled=false",
             "dispute.scheduling.enabled=false",
             "app.security.service-secret=java-service-secret"
         })

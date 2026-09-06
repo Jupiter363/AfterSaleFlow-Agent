@@ -24,7 +24,6 @@ x-java-environment: &java-environment
   MINIO_ENDPOINT: http://minio:9000
   MINIO_ROOT_USER: ${MINIO_ROOT_USER}
   MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-  ELASTICSEARCH_URL: http://elasticsearch:9200
   TEMPORAL_ADDRESS: temporal-server:7233
   TEMPORAL_NAMESPACE: default
   TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-case-dispute-task-queue}
@@ -90,8 +89,6 @@ x-java-core-depends-on: &java-core-depends-on
   redis:
     condition: service_healthy
   minio-init:
-    condition: service_healthy
-  elasticsearch-init:
     condition: service_healthy
   temporal-server:
     condition: service_healthy
@@ -168,44 +165,6 @@ services:
       test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
       interval: 10s
       timeout: 5s
-      retries: 10
-
-  elasticsearch:
-    <<: *common
-    image: ${ELASTICSEARCH_IMAGE:-docker.elastic.co/elasticsearch/elasticsearch:8.13.4}
-    environment:
-      TZ: ${TZ:-Asia/Shanghai}
-      discovery.type: single-node
-      xpack.security.enabled: "false"
-      xpack.security.enrollment.enabled: "false"
-      ES_JAVA_OPTS: -Xms512m -Xmx512m
-    ports:
-      - "127.0.0.1:${ELASTICSEARCH_HOST_PORT:-19200}:9200"
-    volumes:
-      - elasticsearch_data:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null"]
-      interval: 15s
-      timeout: 10s
-      retries: 20
-      start_period: 30s
-
-  elasticsearch-init:
-    <<: *common
-    image: ${ELASTICSEARCH_INIT_IMAGE:-docker.elastic.co/elasticsearch/elasticsearch:8.13.4}
-    restart: "no"
-    depends_on:
-      elasticsearch:
-        condition: service_healthy
-    volumes:
-      - ./infra/services/elasticsearch/init-indices.sh:/opt/init-indices.sh:ro
-    entrypoint: ["/bin/sh", "/opt/init-indices.sh"]
-    environment:
-      ELASTICSEARCH_URL: http://elasticsearch:9200
-    healthcheck:
-      test: ["CMD-SHELL", "test -f /tmp/initialized"]
-      interval: 5s
-      timeout: 3s
       retries: 10
 
   minio:
@@ -433,7 +392,6 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET_EVIDENCE_ORIGINAL: ${MINIO_BUCKET_EVIDENCE_ORIGINAL:-evidence-original}
       MINIO_BUCKET_EVIDENCE_DESENSITIZED: ${MINIO_BUCKET_EVIDENCE_DESENSITIZED:-evidence-desensitized}
-      ELASTICSEARCH_URL: http://elasticsearch:9200
       JAVA_API_SERVICE_URL: ${JAVA_API_SERVICE_URL:-http://java-api-service:8080}
       OCR_SERVICE_SECRET: ${OCR_SERVICE_SECRET}
       OCR_TEMP_DIR: /var/lib/ocr-parser
@@ -446,8 +404,6 @@ services:
       - ocr_paddle_models:/home/app/.paddlex
     depends_on:
       minio-init:
-        condition: service_healthy
-      elasticsearch-init:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8010/health')\""]
@@ -605,7 +561,6 @@ networks:
 volumes:
   postgresql_data:
   redis_data:
-  elasticsearch_data:
   minio_data:
   ocr_parser_data:
   ocr_paddle_models:
