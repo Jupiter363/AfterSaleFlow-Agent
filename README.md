@@ -27,9 +27,11 @@
 > **当前 UAT 基线**：接待室 V4 三 Frame 并行图已在全新浏览器案件 `CASE_P9_6A98633E_11` 上完成六站全链路验证；该结论属于隔离 UAT 证据，不等同于默认生产开关已开启。
 > **重要边界**：所有模型输出均为结构化建议或草案；最终裁决由平台人工终审确认，高影响动作只能由审批后、哈希绑定且幂等的 Tool Executor 执行。
 
-<a href="docs/assets/architecture/AfterSaleFlow-Agent-architecture.png">
-  <img src="docs/assets/architecture/AfterSaleFlow-Agent-architecture.png" alt="AfterSaleFlow-Agent 整体架构图" width="100%">
+<a href="docs/assets/architecture/AfterSaleFlow-Agent-architecture.svg">
+  <img src="docs/assets/architecture/AfterSaleFlow-Agent-architecture.svg" alt="AfterSaleFlow-Agent 系统架构：Java 负责业务事实，Temporal 负责持久编排，Python 负责房间认知；智能庭审展开问答、证据、主审与合议，MinIO 和 OCR 邻接证据核验，可观测性贯穿全链路" width="100%">
 </a>
+
+架构图按 2026-09-11 的 `main` 源码绘制，按接入、业务与编排、房间认知分层展示，重点展开智能庭审；证据支撑就近分组，可观测性贯穿全链路。点击可放大查看 SVG；[图示说明与素材来源](docs/assets/architecture/README.md)。
 
 ---
 
